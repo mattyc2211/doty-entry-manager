@@ -111,6 +111,12 @@ export interface Bracket {
    * order[0] v order[1], order[2] v order[3], and so on.
    */
   redraw?: FinalEightRedraw;
+  /**
+   * Rounds whose results the organiser has checked, keyed by round index. The
+   * value is the round's winners at the time, so a later correction that
+   * changes a winner asks for the check again.
+   */
+  checkedRounds?: Record<string, string>;
 }
 
 export interface FinalEightRedraw {
@@ -853,6 +859,36 @@ function slotDogs(bracket: Bracket, round: DrawMatch[] | undefined): SeededDog[]
 }
 
 /** The dogs in the semi-finals so far. Four of them means the final 4 is set. */
+// ---------------------------------------------------------------------------
+// Round check: a finished round is read back before the next one opens
+// ---------------------------------------------------------------------------
+
+function roundSignature(bracket: Bracket, roundIndex: number): string {
+  return bracket.rounds[roundIndex].map((m) => m.winnerId ?? '').join('|');
+}
+
+/**
+ * The earliest finished round whose results have not been checked, or -1.
+ * The final is left out: its result is confirmed on the Results step.
+ */
+export function roundAwaitingCheck(bracket: Bracket): number {
+  for (let r = 0; r < bracket.rounds.length - 1; r++) {
+    const judged = bracket.rounds[r].filter((m) => m.status !== 'bye');
+    if (judged.length === 0 || judged.some((m) => m.status === 'pending')) continue;
+    if (bracket.checkedRounds?.[r] === roundSignature(bracket, r)) continue;
+    return r;
+  }
+  return -1;
+}
+
+/** Marks a finished round as checked, which opens the next round for judging. */
+export function confirmRound(bracket: Bracket, roundIndex: number): Bracket {
+  if (roundAwaitingCheck(bracket) !== roundIndex) throw new Error('That round is not waiting to be checked.');
+  const next = clone(bracket);
+  next.checkedRounds = { ...(next.checkedRounds ?? {}), [roundIndex]: roundSignature(next, roundIndex) };
+  return next;
+}
+
 export function semiFinalists(bracket: Bracket): SeededDog[] {
   return slotDogs(bracket, bracket.rounds[bracket.rounds.length - 2]);
 }

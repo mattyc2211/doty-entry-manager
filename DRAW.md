@@ -147,6 +147,14 @@ written to a "Changes made after the shuffle" list so the draw stays auditable.
   the draw for that category. After the lock, the only way back is **Reset** on
   the Overall tab.
 
+## Round check
+
+When the last match of a round is recorded, the judging card is replaced by
+**Round complete. Check these results.** It lists every winner in that round
+with a **Correct** link beside each. The next round opens only when **These are
+right** is pressed. A correction that changes a winner brings the check back.
+The final has no check: its winner is confirmed on the Results step.
+
 ## If something goes wrong
 
 The same list is on the page, under **If something goes wrong** at the foot.

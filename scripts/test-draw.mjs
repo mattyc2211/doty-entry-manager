@@ -404,4 +404,35 @@ check('a walkover sends the other dog through with no paddles, and can be undone
   assert.ok(draw.bracketWinner(playAll(b)));
 });
 
+check('a finished round waits to be checked, and a changed winner asks again', () => {
+  let b = draw.buildBracket('neuter', dogs(8), SEED);
+  assert.equal(draw.roundAwaitingCheck(b), -1);
+  for (const m of b.rounds[0]) {
+    assert.equal(draw.roundAwaitingCheck(b), -1);
+    b = draw.recordWalkover(b, m.id, m.slotA);
+  }
+  assert.equal(draw.roundAwaitingCheck(b), 0);
+  assert.throws(() => draw.confirmRound(b, 1));
+  b = draw.confirmRound(b, 0);
+  assert.equal(draw.roundAwaitingCheck(b), -1);
+
+  // Same winner after a correction: still checked. A different winner: check again.
+  const m = b.rounds[0][0];
+  const same = draw.correctResult(b, m.id, [m.slotA, m.slotA, m.slotB]);
+  assert.equal(draw.roundAwaitingCheck(same), -1);
+  const changed = draw.correctResult(b, m.id, [m.slotB, m.slotB, m.slotA]);
+  assert.equal(draw.roundAwaitingCheck(changed), 0);
+
+  // The final is never held for a check.
+  const done = playAll(b);
+  let r = draw.roundAwaitingCheck(done);
+  let all = done;
+  while (r !== -1) {
+    all = draw.confirmRound(all, r);
+    r = draw.roundAwaitingCheck(all);
+  }
+  assert.ok(draw.bracketWinner(all));
+  assert.equal(all.checkedRounds[String(all.rounds.length - 1)], undefined);
+});
+
 console.log(`\n${passed} checks passed.`);

@@ -7,6 +7,7 @@ import {
   bracketWinner,
   canRedrawFinalEight,
   categoryInfo,
+  confirmRound,
   correctResult,
   currentRoundIndex,
   dogById,
@@ -19,6 +20,7 @@ import {
   recordWalkover,
   recordWinner,
   redrawFinalEight,
+  roundAwaitingCheck,
   setVote,
   tallyText,
   undoResult,
@@ -152,12 +154,16 @@ export function MatchesStep({ state, code, actions, judges, goTo, openCategory }
   const correcting = readOnly ? null : (matches.find((m) => m.id === correctingId && m.status === 'decided') ?? null);
   const picked = matches.find((m) => m.id === pickedId && isOpen(m)) ?? null;
   // Next up: the hand-picked match, otherwise the first open match in running order.
-  const next = readOnly ? null : (picked ?? matches.find(isOpen) ?? null);
+  // A finished round is read back and confirmed before the next round opens.
+  const awaiting = readOnly ? -1 : roundAwaitingCheck(bracket);
+  const next = readOnly || awaiting !== -1 ? null : (picked ?? matches.find(isOpen) ?? null);
   const onCard = correcting ?? next;
+  const toCheck = awaiting !== -1 && !correcting ? bracket.rounds[awaiting].filter((m) => m.status === 'decided') : null;
+  const afterCheckLabel = awaiting !== -1 ? bracket.rounds[awaiting + 1][0].roundLabel : '';
 
   // Puppy and Show Dog may draw their final 8 again, until a quarter-final is recorded.
   const redrawAllowed =
-    !readOnly && FINAL_EIGHT_REDRAW_CATEGORIES.includes(code) && canRedrawFinalEight(bracket);
+    !readOnly && awaiting === -1 && FINAL_EIGHT_REDRAW_CATEGORIES.includes(code) && canRedrawFinalEight(bracket);
 
   const roundOf = (m: DrawMatch) => bracket.rounds[m.roundIndex];
   const leftInRound = next ? roundOf(next).filter((m) => m.status === 'pending').length : 0;
@@ -233,7 +239,13 @@ export function MatchesStep({ state, code, actions, judges, goTo, openCategory }
                 · {next.roundLabel}, {leftInRound} left in this round
               </span>
             )}
-            {current === -1 && <span className="text-show-charcoal"> · all matches decided</span>}
+            {awaiting !== -1 && (
+              <span className="text-show-charcoal">
+                {' '}
+                · {bracket.rounds[awaiting][0].roundLabel} finished, check the results
+              </span>
+            )}
+            {current === -1 && awaiting === -1 && <span className="text-show-charcoal"> · all matches decided</span>}
           </p>
           <span className="text-xs text-show-charcoal">
             {backupAt ? `Last backup ${clock(backupAt)}` : 'No backup saved yet'}
@@ -294,7 +306,59 @@ export function MatchesStep({ state, code, actions, judges, goTo, openCategory }
         </Panel>
       )}
 
-      {four.length === 4 && (
+      {toCheck && (
+        <section aria-label="Round to check" className="border-2 border-show-ink bg-white">
+          <div className="border-b border-show-rule px-5 py-3">
+            <p className="label text-show-red">Round complete</p>
+            <h3 className="mt-1 text-xl font-medium text-show-ink">
+              {bracket.rounds[awaiting][0].roundLabel} is finished. Check these results.
+            </h3>
+            <p className="mt-1 text-sm text-show-charcoal">
+              Read each winner back. Press Correct on any that is wrong. The {afterCheckLabel.toLowerCase()} opens
+              when you confirm.
+            </p>
+          </div>
+          <ul>
+            {toCheck.map((match) => {
+              const won = dogById(bracket, match.winnerId);
+              const lost = dogById(bracket, match.winnerId === match.slotA ? match.slotB : match.slotA);
+              return (
+                <li key={match.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-show-rule px-5 py-2.5">
+                  <span className="code w-20 shrink-0 text-xs text-show-charcoal">Match {match.matchNumber}</span>
+                  <span className="min-w-0 flex-1 text-sm text-show-charcoal">
+                    <span className="pedigree text-base font-medium text-show-ink">{named(won)}</span> beat{' '}
+                    <span className="pedigree">{named(lost)}</span>{' '}
+                    <span className="code text-xs text-show-ink">{tallyText(match)}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCorrectingId(match.id);
+                      window.scrollTo({ top: 0 });
+                    }}
+                    className="shrink-0 text-sm text-show-charcoal underline hover:text-show-ink"
+                  >
+                    Correct
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="flex justify-end px-5 py-4">
+            <Button
+              variant="primary"
+              onClick={() => {
+                setPickedId(null);
+                actions.updateBracket(code, (b) => confirmRound(b, awaiting));
+              }}
+            >
+              These are right. Open the {afterCheckLabel.toLowerCase()}
+            </Button>
+          </div>
+        </section>
+      )}
+
+      {four.length === 4 && awaiting === -1 && (
         <Panel title={`${category.short} final 4`}>
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {four.map((dog) => (
@@ -401,7 +465,7 @@ export function MatchesStep({ state, code, actions, judges, goTo, openCategory }
               : (match) => {
                   if (match.status === 'decided') {
                     setCorrectingId(match.id);
-                  } else {
+                  } else if (awaiting === -1) {
                     setCorrectingId(null);
                     setPickedId(match.id);
                   }
@@ -452,6 +516,7 @@ export function MatchesStep({ state, code, actions, judges, goTo, openCategory }
                           active={onCard?.id === match.id}
                           readOnly={readOnly}
                           onJudge={() => {
+                            if (awaiting !== -1) return;
                             setCorrectingId(null);
                             setPickedId(match.id);
                             window.scrollTo({ top: 0 });
