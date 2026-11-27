@@ -31,6 +31,7 @@ export function AdminShell({
             </AdminNavLink>
             <AdminNavLink to="/admin/nominations">Nominations</AdminNavLink>
             <AdminNavLink to="/admin/votes">Votes</AdminNavLink>
+            <AdminNavLink to="/admin/draw">Draw</AdminNavLink>
             <AdminNavLink to="/admin/organisers">Organisers</AdminNavLink>
           </nav>
 

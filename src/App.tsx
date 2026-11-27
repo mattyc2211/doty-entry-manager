@@ -14,6 +14,7 @@ import { AdminDashboard } from './components/admin/AdminDashboard';
 import { AdminOrganisers } from './components/admin/AdminOrganisers';
 import { AdminNominations } from './components/admin/AdminNominations';
 import { AdminVotes } from './components/admin/AdminVotes';
+import { AdminDraw } from './components/admin/AdminDraw';
 import NotFound from './pages/NotFound';
 
 const queryClient = new QueryClient({
@@ -31,6 +32,7 @@ const App = () => (
             <Route index element={<AdminDashboard />} />
             <Route path="nominations" element={<AdminNominations />} />
             <Route path="votes" element={<AdminVotes />} />
+            <Route path="draw" element={<AdminDraw />} />
             <Route path="organisers" element={<AdminOrganisers />} />
           </Route>
 

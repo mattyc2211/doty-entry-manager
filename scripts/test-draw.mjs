@@ -1,0 +1,270 @@
+/**
+ * Checks the bracket logic in src/lib/draw.ts with plain node. No test runner.
+ *
+ *   node scripts/test-draw.mjs
+ *
+ * Needs Node 22.18 or newer (it imports the TypeScript file directly).
+ */
+import assert from 'node:assert/strict';
+import * as draw from '../src/lib/draw.ts';
+
+let passed = 0;
+function check(name, fn) {
+  fn();
+  passed++;
+  console.log(`ok   ${name}`);
+}
+
+function dogs(n, prefix = 'dog') {
+  return Array.from({ length: n }, (_, i) => ({
+    id: `${prefix}-${String(i + 1).padStart(3, '0')}`,
+    pedigreeName: `${prefix} ${i + 1}`,
+    breed: 'Breed',
+    dogsNzRegistration: `REG${i + 1}`,
+    exhibitorName: `Exhibitor ${i + 1}`,
+  }));
+}
+
+const SEED = '0123456789abcdef0123456789abcdef';
+
+/** Plays every open match, judges voting 2-1 for the first-listed dog. */
+function playAll(bracket) {
+  let b = bracket;
+  for (;;) {
+    const open = draw.allMatches(b).find((m) => m.status === 'pending' && draw.isPlayable(m));
+    if (!open) return b;
+    b = draw.setVote(b, open.id, 0, open.slotA);
+    b = draw.setVote(b, open.id, 1, open.slotB);
+    b = draw.setVote(b, open.id, 2, open.slotA);
+    b = draw.recordWinner(b, open.id);
+  }
+}
+
+check('bracket sizes and byes: 48, 63, 11', () => {
+  assert.equal(draw.bracketSize(48), 64);
+  assert.equal(draw.byeCount(48), 16);
+  assert.equal(draw.bracketSize(63), 64);
+  assert.equal(draw.byeCount(63), 1);
+  assert.equal(draw.bracketSize(11), 16);
+  assert.equal(draw.byeCount(11), 5);
+  assert.equal(draw.bracketSize(64), 64);
+  assert.equal(draw.bracketSize(65), 128);
+  assert.throws(() => draw.bracketSize(1));
+});
+
+check('round labels', () => {
+  assert.deepEqual(draw.roundLabels(64), [
+    'Round of 64', 'Round of 32', 'Round of 16', 'Quarter-final', 'Semi-final', 'Final',
+  ]);
+  assert.deepEqual(draw.roundLabels(16), ['Round of 16', 'Quarter-final', 'Semi-final', 'Final']);
+});
+
+check('standard seed order', () => {
+  assert.deepEqual(draw.seedOrder(8), [1, 8, 4, 5, 2, 7, 3, 6]);
+  const order = draw.seedOrder(64);
+  assert.equal(new Set(order).size, 64);
+  for (let i = 0; i < 64; i += 2) assert.equal(order[i] + order[i + 1], 65);
+});
+
+for (const [n, size, byes] of [[63, 64, 1], [48, 64, 16], [11, 16, 5]]) {
+  check(`${n} dogs: ${size} bracket, ${n - 1} matches, ${byes} byes advancing`, () => {
+    const b = draw.buildBracket('puppy', dogs(n), SEED);
+    assert.equal(b.size, size);
+    assert.equal(b.byes, byes);
+    assert.equal(b.dogs.length, n);
+    assert.deepEqual(b.dogs.map((d) => d.seed), Array.from({ length: n }, (_, i) => i + 1));
+
+    const firstRoundByes = b.rounds[0].filter((m) => m.status === 'bye');
+    assert.equal(firstRoundByes.length, byes);
+    // Byes go to the highest seeds, and each one is already through.
+    const byeSeeds = firstRoundByes.map((m) => draw.dogById(b, m.winnerId).seed).sort((x, y) => x - y);
+    assert.deepEqual(byeSeeds, Array.from({ length: byes }, (_, i) => i + 1));
+    for (const m of firstRoundByes) {
+      const later = b.rounds[1][Math.floor(b.rounds[0].indexOf(m) / 2)];
+      assert.ok(later.slotA === m.winnerId || later.slotB === m.winnerId);
+    }
+
+    // Seed 1 meets the lowest seed that has no bye, and so on.
+    for (const m of b.rounds[0].filter((x) => x.status !== 'bye')) {
+      assert.equal(draw.dogById(b, m.slotA).seed + draw.dogById(b, m.slotB).seed, size + 1);
+    }
+
+    const done = playAll(b);
+    assert.equal(draw.realMatches(done).length, n - 1);
+    assert.equal(draw.byeMatches(done).length, byes);
+    assert.deepEqual(draw.progress(done), { decided: n - 1, total: n - 1 });
+    assert.equal(draw.finalFour(done).length, 4);
+    assert.equal(draw.finalists(done).length, 2);
+    assert.ok(draw.bracketWinner(done));
+    assert.equal(draw.currentRoundIndex(done), -1);
+  });
+}
+
+check('the shuffle is reproducible from its seed and differs between seeds', () => {
+  const a = draw.buildBracket('neuter', dogs(11), SEED);
+  const b = draw.buildBracket('neuter', dogs(11).reverse(), SEED);
+  assert.deepEqual(a.dogs.map((d) => d.id), b.dogs.map((d) => d.id));
+  const c = draw.buildBracket('neuter', dogs(11), 'ffffffffffffffffffffffffffffffff');
+  assert.notDeepEqual(a.dogs.map((d) => d.id), c.dogs.map((d) => d.id));
+  assert.match(draw.newShuffleSeed(), /^[0-9a-f]{32}$/);
+  assert.notEqual(draw.newShuffleSeed(), draw.newShuffleSeed());
+});
+
+check('the shuffle is not obviously biased', () => {
+  const counts = [0, 0, 0, 0];
+  for (let i = 0; i < 4000; i++) {
+    counts[draw.shuffleWithSeed([0, 1, 2, 3], draw.newShuffleSeed())[0]]++;
+  }
+  for (const c of counts) assert.ok(c > 850 && c < 1150, `first-place counts ${counts}`);
+});
+
+check('a 2-1 paddle vote decides a match; a 1-1 split with one judge unvoted does not', () => {
+  let b = draw.buildBracket('show_dog', dogs(63), SEED);
+  const m = b.rounds[0].find((x) => x.status === 'pending');
+  assert.equal(draw.canDecide(m), false);
+
+  b = draw.setVote(b, m.id, 0, m.slotA);
+  assert.equal(draw.canDecide(draw.findMatch(b, m.id)), false);
+  b = draw.setVote(b, m.id, 1, m.slotB);
+  assert.equal(draw.canDecide(draw.findMatch(b, m.id)), false, '1-1 with one judge to come');
+  assert.throws(() => draw.recordWinner(b, m.id));
+
+  b = draw.setVote(b, m.id, 2, m.slotB);
+  assert.equal(draw.canDecide(draw.findMatch(b, m.id)), true, '2-1');
+  b = draw.recordWinner(b, m.id);
+  const decided = draw.findMatch(b, m.id);
+  assert.equal(decided.status, 'decided');
+  assert.equal(decided.winnerId, m.slotB);
+  assert.equal(draw.tallyText(decided), '2-1');
+  assert.ok(decided.decidedAt);
+});
+
+check('2-0 with one judge unvoted decides; 3-0 decides', () => {
+  let b = draw.buildBracket('show_dog', dogs(63), SEED);
+  const [m1, m2] = b.rounds[0].filter((x) => x.status === 'pending');
+  b = draw.setVote(b, m1.id, 0, m1.slotA);
+  b = draw.setVote(b, m1.id, 2, m1.slotA);
+  assert.equal(draw.canDecide(draw.findMatch(b, m1.id)), true);
+  for (const j of [0, 1, 2]) b = draw.setVote(b, m2.id, j, m2.slotB);
+  b = draw.recordWinner(b, m2.id);
+  assert.equal(draw.tallyText(draw.findMatch(b, m2.id)), '3-0');
+  assert.throws(() => draw.setVote(b, m1.id, 0, 'someone-else'));
+});
+
+check('a winner advances to the next round slot', () => {
+  let b = draw.buildBracket('show_dog', dogs(63), SEED);
+  const index = b.rounds[0].findIndex((x) => x.status === 'pending');
+  const m = b.rounds[0][index];
+  b = draw.setVote(b, m.id, 0, m.slotB);
+  b = draw.setVote(b, m.id, 1, m.slotB);
+  b = draw.recordWinner(b, m.id);
+  const next = b.rounds[1][Math.floor(index / 2)];
+  assert.equal(index % 2 === 0 ? next.slotA : next.slotB, m.slotB);
+});
+
+check('a correction flows forward and clears results that depended on the old winner', () => {
+  const full = playAll(draw.buildBracket('neuter', dogs(11), SEED));
+  const first = full.rounds[0].find((m) => m.status === 'decided');
+  const oldWinner = first.winnerId;
+  const loser = first.slotA === oldWinner ? first.slotB : first.slotA;
+  const depended = draw.dependentResults(full, first.id).filter(
+    (m) => m.slotA === oldWinner || m.slotB === oldWinner,
+  );
+  assert.ok(depended.length >= 1);
+
+  // Same winner again: nothing downstream is touched.
+  const same = draw.correctResult(full, first.id, [oldWinner, oldWinner, oldWinner]);
+  assert.deepEqual(draw.progress(same), draw.progress(full));
+
+  const fixed = draw.correctResult(full, first.id, [loser, loser, oldWinner]);
+  assert.equal(draw.findMatch(fixed, first.id).winnerId, loser);
+  for (const m of depended) {
+    const now = draw.findMatch(fixed, m.id);
+    assert.equal(now.status, 'pending');
+    assert.equal(now.winnerId, null);
+    assert.deepEqual(now.votes, [null, null, null]);
+    assert.ok(now.slotA !== oldWinner && now.slotB !== oldWinner);
+  }
+  assert.ok(draw.allMatches(fixed).every((m) => m.winnerId !== oldWinner));
+  assert.throws(() => draw.correctResult(full, first.id, [loser, oldWinner, null]));
+});
+
+check('undo reopens the most recent result', () => {
+  let b = draw.buildBracket('neuter', dogs(11), SEED);
+  assert.equal(draw.lastDecidedMatch(b), null);
+  const m = b.rounds[0].find((x) => x.status === 'pending');
+  b = draw.setVote(b, m.id, 0, m.slotA);
+  b = draw.setVote(b, m.id, 1, m.slotA);
+  b = draw.recordWinner(b, m.id, new Date('2026-11-28T05:00:00Z'));
+  assert.equal(draw.lastDecidedMatch(b).id, m.id);
+  b = draw.undoResult(b, m.id);
+  const reopened = draw.findMatch(b, m.id);
+  assert.equal(reopened.status, 'pending');
+  assert.equal(reopened.winnerId, null);
+  assert.deepEqual(reopened.votes, [m.slotA, m.slotA, null]);
+  assert.deepEqual(draw.progress(b), { decided: 0, total: 10 });
+});
+
+check('tweaks: swap, move and re-draw keep every dog in the bracket exactly once', () => {
+  const b = draw.buildBracket('neuter', dogs(11), SEED);
+  const ids = (x) => x.rounds[0].flatMap((m) => [m.slotA, m.slotB]).filter(Boolean).sort();
+
+  const swapped = draw.swapSlots(b, { matchIndex: 0, side: 'A' }, { matchIndex: 1, side: 'A' });
+  assert.equal(swapped.rounds[0][0].slotA, b.rounds[0][1].slotA);
+  assert.equal(swapped.rounds[0][1].slotA, b.rounds[0][0].slotA);
+  assert.deepEqual(ids(swapped), ids(b));
+  assert.equal(swapped.tweaks.length, 1);
+  assert.equal(b.tweaks.length, 0, 'the original bracket is untouched');
+
+  // Move a dog out of a full match into the empty slot of a bye match.
+  const fullIndex = b.rounds[0].findIndex((m) => m.status === 'pending');
+  const byeIndex = b.rounds[0].findIndex((m) => m.status === 'bye');
+  const moved = draw.moveDogToSlot(b, { matchIndex: fullIndex, side: 'B' }, { matchIndex: byeIndex, side: 'B' });
+  assert.equal(moved.rounds[0][fullIndex].status, 'bye');
+  assert.equal(moved.rounds[0][byeIndex].status, 'pending');
+  assert.deepEqual(ids(moved), ids(b));
+  assert.equal(draw.realMatches(playAll(moved)).length, 10);
+  assert.throws(() => draw.moveDogToSlot(b, { matchIndex: fullIndex, side: 'A' }, { matchIndex: fullIndex, side: 'B' }));
+
+  const pending = b.rounds[0].map((m, i) => (m.status === 'pending' ? i : -1)).filter((i) => i >= 0);
+  const redrawn = draw.redrawMatchPair(b, pending[0], pending[1]);
+  assert.deepEqual(ids(redrawn), ids(b));
+  const pair = (m) => [m.slotA, m.slotB].sort().join('|');
+  assert.notEqual(pair(redrawn.rounds[0][pending[0]]), pair(b.rounds[0][pending[0]]));
+
+  const started = playAll(b);
+  assert.throws(() => draw.swapSlots(started, { matchIndex: 0, side: 'A' }, { matchIndex: 1, side: 'A' }));
+});
+
+check('an emptied first-round match passes a walkover up the bracket', () => {
+  const b = draw.buildBracket('neuter', dogs(11), SEED);
+  const byes = b.rounds[0].map((m, i) => (m.status === 'bye' ? i : -1)).filter((i) => i >= 0);
+  const moved = draw.moveDogToSlot(b, { matchIndex: byes[0], side: 'A' }, { matchIndex: byes[1], side: 'B' });
+  assert.equal(moved.rounds[0][byes[0]].winnerId, null);
+  const done = playAll(moved);
+  assert.ok(draw.bracketWinner(done));
+  assert.equal(draw.realMatches(done).length, 10);
+});
+
+check('roster groups dogs by category, with two-category dogs in both', () => {
+  const roster = draw.rosterFromEntries([
+    {
+      exhibitorName: 'Pat Example',
+      dogs: [
+        { id: 'a', pedigreeName: 'Zed', dogsNzRegistration: '1', breed: 'Pug', events: [{ title: 'Puppy of the Year' }, { title: 'Show Dog of the Year' }] },
+        { id: 'b', pedigreeName: 'Alpha', dogsNzRegistration: '2', breed: 'Pug', events: [{ title: 'Neuter of the Year' }] },
+      ],
+    },
+  ]);
+  assert.deepEqual(roster.puppy.map((d) => d.id), ['a']);
+  assert.deepEqual(roster.show_dog.map((d) => d.id), ['a']);
+  assert.deepEqual(roster.neuter.map((d) => d.id), ['b']);
+  assert.equal(roster.puppy[0].exhibitorName, 'Pat Example');
+});
+
+check('categories are in running order with the committee counts', () => {
+  assert.deepEqual(draw.CATEGORIES.map((c) => [c.code, c.expected]), [['puppy', 48], ['neuter', 11], ['show_dog', 63]]);
+  assert.equal(draw.EXPECTED_TOTAL, 122);
+});
+
+console.log(`\n${passed} checks passed.`);
