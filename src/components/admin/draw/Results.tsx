@@ -23,6 +23,7 @@ import {
   importDrawJson,
   resetAll,
   resetCategory,
+  safetyCopies,
 } from '@/lib/drawStore';
 import { BracketView } from './BracketView';
 import { Button, ConfirmButton, DogName, Notice, Panel } from './ui';
@@ -325,6 +326,8 @@ export function OverallResults({
   const fileInput = useRef<HTMLInputElement>(null);
   const [pendingImport, setPendingImport] = useState<DrawState | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  // Read on each render: a reset on this tab adds a copy and re-renders it.
+  const copies = safetyCopies();
 
   const readFile = async (file: File | undefined) => {
     setImportError(null);
@@ -390,6 +393,31 @@ export function OverallResults({
       {CATEGORIES.map((category) => (
         <CategoryResults key={category.code} state={state} code={category.code} />
       ))}
+
+      {copies.length > 0 && (
+        <Panel title="Put the draw back">
+          <p className="mb-3 text-sm text-show-charcoal">
+            Each time results are thrown away (a reset, a discarded draw, a restore), the tool keeps the draw
+            as it was just before. Putting one back replaces what is on screen now.
+          </p>
+          <ul className="space-y-3">
+            {copies.map((copy) => (
+              <li key={copy.at} className="flex flex-wrap items-start gap-3">
+                <p className="mr-auto text-sm text-show-ink">
+                  As it was at {new Date(copy.at).toLocaleTimeString('en-NZ', { hour: 'numeric', minute: '2-digit', second: '2-digit' })}
+                  <span className="block text-xs text-show-charcoal">Before losing {copy.reason}</span>
+                </p>
+                <ConfirmButton
+                  label="Put this back"
+                  message="This replaces the draw on screen with this earlier copy. The draw on screen now is kept as a copy too, so this can be undone."
+                  confirmLabel="Put it back"
+                  onConfirm={() => actions.update(() => copy.state)}
+                />
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
 
       <Panel title="Reset">
         <p className="mb-3 text-sm text-show-charcoal">

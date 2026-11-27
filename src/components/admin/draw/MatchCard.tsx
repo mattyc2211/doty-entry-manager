@@ -114,6 +114,7 @@ export function MatchCard({
   onVote,
   onRecord,
   onCorrect,
+  onWalkover,
   onClose,
 }: {
   bracket: Bracket;
@@ -127,6 +128,8 @@ export function MatchCard({
   onVote: (judgeIndex: number, dogId: string | null) => void;
   onRecord: () => void;
   onCorrect: (votes: (string | null)[]) => void;
+  /** Sends the named dog through because the other one is absent. */
+  onWalkover?: (winnerId: string) => void;
   /** Called when a correction is saved or cancelled. */
   onClose?: () => void;
 }) {
@@ -135,6 +138,8 @@ export function MatchCard({
   const [draft, setDraft] = useState<(string | null)[] | null>(() =>
     initialCorrecting && match.status === 'decided' ? match.votes.slice() : null,
   );
+
+  const [absentOpen, setAbsentOpen] = useState(false);
 
   const dogA = dogById(bracket, match.slotA);
   const dogB = dogById(bracket, match.slotB);
@@ -300,6 +305,40 @@ export function MatchCard({
             <p className="mt-2 text-xs text-show-charcoal">
               Two judges need to agree before a winner can be recorded.
             </p>
+          )}
+          {match.status === 'pending' && !readOnly && onWalkover && dogA && dogB && (
+            <div className="mt-2">
+              {!absentOpen ? (
+                <button
+                  type="button"
+                  onClick={() => setAbsentOpen(true)}
+                  className="text-xs text-show-charcoal underline hover:text-show-ink"
+                >
+                  A dog is absent
+                </button>
+              ) : (
+                <div role="alertdialog" className="border border-show-red p-3">
+                  <p className="text-sm text-show-ink">
+                    Which dog is not here? The other dog goes through without being judged, and the result
+                    shows as a walkover.
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-3">
+                    <Button variant="outline" onClick={() => onWalkover(dogB.id)}>
+                      Red is absent: {dogB.pedigreeName} goes through
+                    </Button>
+                    <Button variant="outline" onClick={() => onWalkover(dogA.id)}>
+                      White is absent: {dogA.pedigreeName} goes through
+                    </Button>
+                    <Button variant="quiet" onClick={() => setAbsentOpen(false)}>
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          {match.walkover && !correcting && (
+            <p className="mt-2 text-xs text-show-charcoal">Walkover: the other dog was absent.</p>
           )}
           {winnerChanges && (
             <p className="mt-2 text-sm text-show-red">

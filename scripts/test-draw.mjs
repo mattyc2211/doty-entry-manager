@@ -377,4 +377,29 @@ check('the catalogue numbers 1 to 122 once each, and lines an entry list up with
   assert.deepEqual(report.unnumbered.map((x) => x.pedigreeName), ['Not On The Sheet']);
 });
 
+check('a walkover sends the other dog through with no paddles, and can be undone or corrected', () => {
+  let b = draw.buildBracket('neuter', dogs(8), SEED);
+  const m = b.rounds[0][0];
+  b = draw.recordWalkover(b, m.id, m.slotB);
+  const done = draw.findMatch(b, m.id);
+  assert.equal(done.status, 'decided');
+  assert.equal(done.winnerId, m.slotB);
+  assert.equal(done.walkover, true);
+  assert.equal(draw.tallyText(done), 'w/o');
+  assert.equal(b.rounds[1][0].slotA, m.slotB);
+  assert.throws(() => draw.recordWalkover(b, m.id, m.slotA)); // already decided
+  assert.throws(() => draw.recordWalkover(draw.buildBracket('neuter', dogs(8), SEED), m.id, 'someone-else'));
+
+  const undone = draw.undoResult(b, m.id);
+  assert.equal(draw.findMatch(undone, m.id).walkover, undefined);
+  assert.equal(draw.findMatch(undone, m.id).status, 'pending');
+
+  const corrected = draw.correctResult(b, m.id, [m.slotA, m.slotA, m.slotB]);
+  assert.equal(draw.findMatch(corrected, m.id).walkover, undefined);
+  assert.equal(draw.findMatch(corrected, m.id).winnerId, m.slotA);
+  assert.equal(draw.tallyText(draw.findMatch(corrected, m.id)), '2-1');
+
+  assert.ok(draw.bracketWinner(playAll(b)));
+});
+
 console.log(`\n${passed} checks passed.`);

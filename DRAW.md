@@ -139,13 +139,35 @@ written to a "Changes made after the shuffle" list so the draw stays auditable.
   the list). Change the paddles and press **Save correction**. If the winner changes, the new winner moves forward and any
   later result that involved the old winner is cleared, ready to be judged
   again. If the winner stays the same, nothing later is touched.
-- **A dog withdraws after the lock.** Record all three paddles for its
-  opponent.
+- **A dog withdraws or is absent after the lock.** Use **A dog is absent** on
+  the judging card.
 - Corrections stop when a category is marked complete. **Reopen category** on
   the Results step opens it again.
 - To change check-in before the lock, use **Reopen check-in**. This discards
   the draw for that category. After the lock, the only way back is **Reset** on
   the Overall tab.
+
+## If something goes wrong
+
+The same list is on the page, under **If something goes wrong** at the foot.
+
+- **The internet drops.** Keep going. The draw is saved on the laptop and needs
+  nothing from the server. The page itself is saved on the laptop the first
+  time the draw is opened, so a reload still works. If a sign-in screen appears,
+  press **Open the saved draw**. With no network at all it opens by itself.
+  That way in exists only for an organiser who signed in on that browser and
+  has not signed out, and it only reaches the draw.
+- **A dog is not in the ring.** On the judging card press **A dog is absent**
+  and choose which. The other dog goes through and the result shows as "w/o"
+  (walkover), with no paddles recorded. It can be undone or corrected like any
+  result.
+- **Something was reset or discarded by mistake.** Overall tab, **Put the draw
+  back**. Whenever a change throws away a locked draw, or two or more results
+  at once, the tool keeps the draw as it was just before (the last five).
+- **The laptop dies.** On another laptop: sign in, open Draw, Overall, **Import
+  JSON**, and pick the newest `doty-draw-2026-…json` from the first laptop's
+  Downloads folder.
+- **The page looks stuck.** Reload it. Nothing is lost.
 
 ## Where results are stored
 

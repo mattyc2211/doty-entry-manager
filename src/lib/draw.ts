@@ -82,6 +82,8 @@ export interface DrawMatch {
   votes: (string | null)[];
   winnerId: string | null;
   decidedAt: string | null;
+  /** True when the match was not judged because the other dog was absent. */
+  walkover?: boolean;
 }
 
 export interface DrawTweak {
@@ -299,6 +301,7 @@ function clearResult(match: DrawMatch): void {
   match.votes = emptyVotes();
   match.winnerId = null;
   match.decidedAt = null;
+  delete match.walkover;
 }
 
 function isSettled(match: DrawMatch): boolean {
@@ -516,6 +519,7 @@ export function voteTally(match: DrawMatch): VoteTally {
 
 /** "2-1", winner's count first when there is a winner, otherwise red-white. */
 export function tallyText(match: DrawMatch): string {
+  if (match.walkover) return 'w/o';
   const { a, b } = voteTally(match);
   if (match.winnerId !== null && match.winnerId === match.slotB) return `${b}-${a}`;
   return `${a}-${b}`;
@@ -565,6 +569,30 @@ export function recordWinner(bracket: Bracket, matchId: string, now: Date = new 
 }
 
 /**
+ * Sends a dog through without judging because the other dog is absent. No
+ * paddles are recorded and the result shows as a walkover.
+ */
+export function recordWalkover(
+  bracket: Bracket,
+  matchId: string,
+  winnerId: string,
+  now: Date = new Date(),
+): Bracket {
+  const next = clone(bracket);
+  const match = findMatch(next, matchId);
+  if (match.status !== 'pending' || !isPlayable(match)) {
+    throw new Error('A walkover can only be given on an open match with both dogs known.');
+  }
+  if (winnerId !== match.slotA && winnerId !== match.slotB) throw new Error('That dog is not in this match.');
+  match.votes = emptyVotes();
+  match.winnerId = winnerId;
+  match.status = 'decided';
+  match.decidedAt = now.toISOString();
+  match.walkover = true;
+  return resolveBracket(next);
+}
+
+/**
  * Replaces the paddles on a match that was already decided. If the winner
  * changes, every later result that depended on the old winner is cleared.
  * If the winner stays the same, later results are kept.
@@ -586,6 +614,7 @@ export function correctResult(
   match.votes = votes.slice();
   match.winnerId = winner;
   match.decidedAt = now.toISOString();
+  delete match.walkover;
   return resolveBracket(next);
 }
 
@@ -597,6 +626,7 @@ export function undoResult(bracket: Bracket, matchId: string): Bracket {
   match.status = 'pending';
   match.winnerId = null;
   match.decidedAt = null;
+  delete match.walkover;
   return resolveBracket(next);
 }
 

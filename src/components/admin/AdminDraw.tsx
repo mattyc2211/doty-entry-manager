@@ -16,7 +16,7 @@ import {
   type CategoryState,
   type DrawState,
 } from '@/lib/draw';
-import { DRAW_STORAGE_KEY, loadDrawState, saveDrawState } from '@/lib/drawStore';
+import { DRAW_STORAGE_KEY, describeLoss, keepSafetyCopy, loadDrawState, saveDrawState } from '@/lib/drawStore';
 import { cn } from '@/lib/utils';
 import { CheckInStep } from './draw/CheckInStep';
 import { DrawStep } from './draw/DrawStep';
@@ -109,6 +109,10 @@ export function AdminDraw() {
       setProblem((e as Error).message);
       return;
     }
+    // Anything that throws results away leaves a copy behind, so a slip of the
+    // finger on Reset can be put right from the Overall tab.
+    const loss = describeLoss(stateRef.current, next);
+    if (loss) keepSafetyCopy(stateRef.current, loss);
     try {
       next = saveDrawState(next);
       setProblem(null);
@@ -145,6 +149,39 @@ export function AdminDraw() {
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  // Save a copy of the app on this machine so the page still opens if the
+  // venue connection is down. Only on the built site, and only from this page.
+  useEffect(() => {
+    if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
+    let cancelled = false;
+    const appFiles = () => [
+      '/index.html',
+      ...new Set(
+        [
+          ...Array.from(document.querySelectorAll<HTMLScriptElement>('script[src]'), (el) => el.src),
+          ...Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"],link[rel="modulepreload"]'), (el) => el.href),
+          ...performance.getEntriesByType('resource').map((entry) => entry.name),
+        ]
+          .filter((url) => url.startsWith(window.location.origin + '/assets/'))
+          .map((url) => new URL(url).pathname),
+      ),
+    ];
+    (async () => {
+      try {
+        await navigator.serviceWorker.register('/admin/draw-sw.js', { scope: '/admin/' });
+        const registration = await navigator.serviceWorker.ready;
+        // The spreadsheet code loads on demand. Fetch it now so the export works offline too.
+        await import('xlsx').catch(() => undefined);
+        if (!cancelled) registration.active?.postMessage({ type: 'save', urls: appFiles() });
+      } catch {
+        // No offline copy. The page works as before while the connection holds.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Same query the Entries page uses, so the list is shared and read-only.
@@ -384,6 +421,40 @@ export function AdminDraw() {
             </ul>
           </details>
         )}
+
+        <details className="mt-3 border border-show-rule bg-white px-4 py-2 text-sm text-show-charcoal">
+          <summary className="cursor-pointer">If something goes wrong</summary>
+          <ul className="mt-2 list-disc space-y-1.5 pl-5">
+            <li>
+              <span className="text-show-ink">The internet drops.</span> Keep going. Everything is saved on this
+              laptop and the page still opens. If a sign-in screen appears, press "Open the saved draw".
+            </li>
+            <li>
+              <span className="text-show-ink">A dog is not in the ring.</span> On the judging card, press "A dog
+              is absent" and send the other dog through.
+            </li>
+            <li>
+              <span className="text-show-ink">A wrong result was recorded.</span> "Undo last result" at the top of
+              Matches, or tap the match in the bracket to correct it.
+            </li>
+            <li>
+              <span className="text-show-ink">Something was reset by mistake.</span> Overall tab, "Put the draw
+              back". The tool keeps a copy every time results are thrown away.
+            </li>
+            <li>
+              <span className="text-show-ink">The laptop dies.</span> On another laptop, sign in, open Draw, go to
+              Overall and import the newest "doty-draw-2026" file from the first laptop's Downloads folder.
+            </li>
+            <li>
+              <span className="text-show-ink">The page looks stuck.</span> Reload it. Nothing is lost by a reload.
+              Stay in the same browser, in a normal window, all night.
+            </li>
+            <li>
+              <span className="text-show-ink">Nothing works.</span> Use the printed spreadsheet and paper slips.
+              Results can be typed in afterwards.
+            </li>
+          </ul>
+        </details>
       </div>
 
       {/* Print-friendly results: hidden on screen, the only thing on paper. */}

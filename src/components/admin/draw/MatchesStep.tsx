@@ -16,6 +16,7 @@ import {
   isPlayable,
   lastDecidedMatch,
   progress,
+  recordWalkover,
   recordWinner,
   redrawFinalEight,
   setVote,
@@ -176,14 +177,15 @@ export function MatchesStep({ state, code, actions, judges, goTo, openCategory }
     return at;
   };
 
-  const record = (match: DrawMatch) => {
+  // One path for a judged result and a walkover, so both get the automatic backup.
+  const record = (match: DrawMatch, decide: (b: Bracket) => Bracket = (b) => recordWinner(b, match.id)) => {
     let after: Bracket | null = null;
     try {
-      after = recordWinner(bracket, match.id);
+      after = decide(bracket);
     } catch {
       // Refused: the update below reports the reason on the page.
     }
-    actions.updateBracket(code, (b) => recordWinner(b, match.id));
+    actions.updateBracket(code, decide);
     setPickedId(null);
     setAutoBackupNote(null);
     if (!after) return;
@@ -345,6 +347,7 @@ export function MatchesStep({ state, code, actions, judges, goTo, openCategory }
             heading={correcting ? 'Correcting' : picked ? 'Judging now, picked by you' : 'Judging now'}
             onVote={(judgeIndex, dogId) => actions.updateBracket(code, (b) => setVote(b, onCard.id, judgeIndex, dogId))}
             onRecord={() => record(onCard)}
+            onWalkover={(winnerId) => record(onCard, (b) => recordWalkover(b, onCard.id, winnerId))}
             onCorrect={(votes) => actions.updateBracket(code, (b) => correctResult(b, onCard.id, votes))}
             onClose={() => setCorrectingId(null)}
           />

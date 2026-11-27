@@ -51,7 +51,10 @@ function Line({
         {dog?.catalogueNumber !== undefined && <span className="code mr-1 font-semibold">{dog.catalogueNumber}</span>}
         {dog?.pedigreeName ?? empty}
       </span>
-      {match.status === 'decided' && <span className="code shrink-0 text-xs text-show-ink">{votes}</span>}
+      {match.status === 'decided' && !match.walkover && (
+        <span className="code shrink-0 text-xs text-show-ink">{votes}</span>
+      )}
+      {won && match.walkover && <span className="code shrink-0 text-[10px] text-show-charcoal">w/o</span>}
       {won && <Check className="h-3.5 w-3.5 shrink-0 text-show-paid" aria-label="winner" />}
     </span>
   );

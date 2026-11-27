@@ -12,7 +12,7 @@ import {
   emptyDrawState,
   resolveBracket,
 } from './draw.ts';
-import type { CategoryCode, CategoryState, DrawState } from './draw.ts';
+import type { Bracket, CategoryCode, CategoryState, DrawState } from './draw.ts';
 
 export const DRAW_STORAGE_KEY = `doty-draw-${SHOW_YEAR}`;
 
@@ -170,4 +170,65 @@ export function downloadBackup(state: DrawState, now: Date = new Date()): string
     // The file has still been downloaded. Only the reminder of when is lost.
   }
   return at;
+}
+
+// ---------------------------------------------------------------------------
+// Safety copies: the draw as it was just before results were thrown away
+// ---------------------------------------------------------------------------
+
+export const DRAW_SAFETY_KEY = `${DRAW_STORAGE_KEY}-safety`;
+const SAFETY_LIMIT = 5;
+
+export interface SafetyCopy {
+  at: string;
+  reason: string;
+  state: DrawState;
+}
+
+function decidedCount(bracket: Bracket | null): number {
+  return bracket ? bracket.rounds.flat().filter((m) => m.status === 'decided').length : 0;
+}
+
+/**
+ * Says what a change would throw away, or null if it throws away nothing worth
+ * keeping. Losing one result is an ordinary undo. Losing a locked draw, or two
+ * or more results at once (a reset, an import, a correction that clears later
+ * rounds), is worth a copy.
+ */
+export function describeLoss(before: DrawState, after: DrawState): string | null {
+  const parts: string[] = [];
+  for (const code of CATEGORY_CODES) {
+    const was = before.categories[code];
+    const now = after.categories[code];
+    const lost = decidedCount(was.bracket) - decidedCount(now.bracket);
+    if (was.bracket && was.locked && !now.bracket) {
+      parts.push(`${code.replace('_', ' ')}: locked draw with ${decidedCount(was.bracket)} results`);
+    } else if (lost >= 2) {
+      parts.push(`${code.replace('_', ' ')}: ${lost} results`);
+    }
+  }
+  return parts.length ? parts.join('; ') : null;
+}
+
+export function safetyCopies(): SafetyCopy[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(DRAW_SAFETY_KEY) ?? '[]');
+    return Array.isArray(parsed) ? (parsed as SafetyCopy[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Keeps a copy of the draw, newest first, dropping the oldest past the limit. Never throws. */
+export function keepSafetyCopy(state: DrawState, reason: string, now: Date = new Date()): void {
+  let copies = [{ at: now.toISOString(), reason, state }, ...safetyCopies()].slice(0, SAFETY_LIMIT);
+  // If the browser is short of room, keep fewer copies before giving up.
+  while (copies.length > 0) {
+    try {
+      localStorage.setItem(DRAW_SAFETY_KEY, JSON.stringify(copies));
+      return;
+    } catch {
+      copies = copies.slice(0, -1);
+    }
+  }
 }
