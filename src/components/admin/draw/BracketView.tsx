@@ -124,6 +124,7 @@ export function BracketView({
               style={{ gridColumn: c + 1, gridRow: 1 }}
             >
               {round[0].roundLabel}
+              {bracket.redraw?.roundIndex === start + c && ' · drawn again'}
               {start + c === current && ' · judging now'}
             </p>
           ))}
@@ -154,7 +155,7 @@ export function BracketView({
                   className="relative flex items-center"
                   style={{ gridColumn: c + 1, gridRow: `${i * span + 2} / span ${span}` }}
                 >
-                  {c > 0 && (
+                  {c > 0 && bracket.redraw?.roundIndex !== start + c && (
                     <>
                       {/* Joins the two feeding matches, then runs into this one. */}
                       <span
@@ -216,6 +217,8 @@ export function BracketView({
       <p className="mt-2 text-xs text-show-charcoal print:hidden">
         Red square = red paddle (first listed). White square = white paddle (second listed). The number is how
         many judges picked that dog. Scroll sideways to follow the bracket to the winner.
+        {bracket.redraw &&
+          ' The final 8 was drawn again, so the quarter-finals are not joined by lines to the round before.'}
       </p>
     </div>
   );

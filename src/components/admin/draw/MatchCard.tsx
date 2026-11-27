@@ -4,6 +4,7 @@ import {
   canDecide,
   dependentResults,
   dogById,
+  feederMatch,
   isPlayable,
   tallyText,
   tallyVotes,
@@ -55,8 +56,7 @@ function PaddleButton({
 
 /** "Winner of match 12" for a place that is still waiting on an earlier match. */
 export function waitingLabel(bracket: Bracket, match: DrawMatch, side: 'A' | 'B'): string {
-  const index = bracket.rounds[match.roundIndex].indexOf(match);
-  const feeder = bracket.rounds[match.roundIndex - 1]?.[2 * index + (side === 'A' ? 0 : 1)];
+  const feeder = feederMatch(bracket, match, side);
   return feeder ? `Winner of match ${feeder.matchNumber}` : 'To be decided';
 }
 

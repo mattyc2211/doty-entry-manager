@@ -16,6 +16,7 @@ import {
   byeCount,
   categoryDogs,
   dogById,
+  feederMatch,
   finalFour,
   finalists,
   matchCount,
@@ -52,8 +53,7 @@ function slotLabel(bracket: Bracket, match: DrawMatch, side: 'A' | 'B'): string 
   if (id !== null) return dogLabel(dogById(bracket, id));
   if (match.status === 'bye') return 'BYE';
   // A later-round slot still waiting on an earlier match.
-  const index = bracket.rounds[match.roundIndex].indexOf(match);
-  const feeder = bracket.rounds[match.roundIndex - 1]?.[2 * index + (side === 'A' ? 0 : 1)];
+  const feeder = feederMatch(bracket, match, side);
   return feeder ? `Winner of match ${feeder.matchNumber}` : '';
 }
 

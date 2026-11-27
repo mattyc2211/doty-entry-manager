@@ -84,7 +84,7 @@ export interface DrawMatch {
 
 export interface DrawTweak {
   at: string;
-  kind: 'swap' | 'move' | 'redraw-pair';
+  kind: 'swap' | 'move' | 'redraw-pair' | 'redraw-eight';
   detail: string;
 }
 
@@ -99,9 +99,25 @@ export interface Bracket {
   dogs: SeededDog[];
   /** rounds[0] is the first round. The last round holds the final. */
   rounds: DrawMatch[][];
-  /** Manual changes made after the shuffle and before the lock. */
+  /** Manual changes made after the shuffle and before the lock, plus any final 8 re-draw. */
   tweaks: DrawTweak[];
+  /**
+   * Set when the final 8 has been drawn again. `order` lists the matches of the
+   * round before, in the order their winners now fill the quarter-final places:
+   * order[0] v order[1], order[2] v order[3], and so on.
+   */
+  redraw?: FinalEightRedraw;
 }
+
+export interface FinalEightRedraw {
+  roundIndex: number;
+  order: number[];
+  seed: string;
+  at: string;
+}
+
+/** The categories whose final 8 may be drawn again: Puppy and Show Dog. */
+export const FINAL_EIGHT_REDRAW_CATEGORIES: readonly CategoryCode[] = ['puppy', 'show_dog'];
 
 export interface CategoryState {
   checkedIds: string[];
@@ -377,8 +393,8 @@ export function resolveBracket(input: Bracket): Bracket {
       let slotsFinal = true;
 
       if (r > 0) {
-        const feederA = bracket.rounds[r - 1][2 * i];
-        const feederB = bracket.rounds[r - 1][2 * i + 1];
+        const feederA = bracket.rounds[r - 1][feederIndex(bracket, r, i, 'A')];
+        const feederB = bracket.rounds[r - 1][feederIndex(bracket, r, i, 'B')];
         const a = isSettled(feederA) ? feederA.winnerId : null;
         const b = isSettled(feederB) ? feederB.winnerId : null;
         slotsFinal = isSettled(feederA) && isSettled(feederB);
@@ -414,6 +430,24 @@ export function resolveBracket(input: Bracket): Bracket {
 // ---------------------------------------------------------------------------
 // Looking things up
 // ---------------------------------------------------------------------------
+
+/**
+ * Which match of the round before fills one side of a match. Normally match i
+ * takes the winners of matches 2i and 2i + 1. A final 8 re-draw replaces that
+ * for the quarter-final round only.
+ */
+export function feederIndex(bracket: Bracket, roundIndex: number, matchIndex: number, side: SlotSide): number {
+  const place = 2 * matchIndex + (side === 'A' ? 0 : 1);
+  const redraw = bracket.redraw;
+  return redraw && redraw.roundIndex === roundIndex ? redraw.order[place] : place;
+}
+
+/** The match that feeds one side of a later-round match, or null in the first round. */
+export function feederMatch(bracket: Bracket, match: DrawMatch, side: SlotSide): DrawMatch | null {
+  if (match.roundIndex === 0) return null;
+  const matchIndex = bracket.rounds[match.roundIndex].indexOf(match);
+  return bracket.rounds[match.roundIndex - 1][feederIndex(bracket, match.roundIndex, matchIndex, side)] ?? null;
+}
 
 export function allMatches(bracket: Bracket): DrawMatch[] {
   return bracket.rounds.flat();
@@ -581,7 +615,8 @@ export function dependentResults(bracket: Bracket, matchId: string): DrawMatch[]
   const out: DrawMatch[] = [];
   let index = bracket.rounds[match.roundIndex].indexOf(match);
   for (let r = match.roundIndex + 1; r < bracket.rounds.length; r++) {
-    index = Math.floor(index / 2);
+    const place = bracket.redraw?.roundIndex === r ? bracket.redraw.order.indexOf(index) : index;
+    index = Math.floor(place / 2);
     const later = bracket.rounds[r][index];
     if (later.status === 'decided') out.push(later);
   }
@@ -702,6 +737,75 @@ export function redrawMatchPair(
   return withFirstRoundChange(bracket, { kind: 'redraw-pair', detail }, now, (round) => {
     refs.forEach((ref, i) => writeSlot(round[ref.matchIndex], ref.side, dealt[i]));
   });
+}
+
+// ---------------------------------------------------------------------------
+// Drawing the final 8 again
+// ---------------------------------------------------------------------------
+
+/** The quarter-final round, or -1 for a bracket too small to have one fed by an earlier round. */
+export function finalEightRoundIndex(bracket: Bracket): number {
+  const r = bracket.rounds.length - 3;
+  return r >= 1 ? r : -1;
+}
+
+/** The 8 dogs in the quarter-finals, or an empty list until all 8 places are filled. */
+export function finalEight(bracket: Bracket): SeededDog[] {
+  const r = finalEightRoundIndex(bracket);
+  if (r === -1) return [];
+  const dogs = slotDogs(bracket, bracket.rounds[r]);
+  return dogs.length === 8 ? dogs : [];
+}
+
+/**
+ * The final 8 can be drawn again once all 8 dogs are known and before any
+ * quarter-final has a recorded result.
+ */
+export function canRedrawFinalEight(bracket: Bracket): boolean {
+  const r = finalEightRoundIndex(bracket);
+  if (r === -1) return false;
+  return bracket.rounds[r].every((m) => m.slotA !== null && m.slotB !== null && m.status === 'pending');
+}
+
+function quarterFinalPairings(round: readonly DrawMatch[]): string {
+  return round.map(pairingKey).sort().join('/');
+}
+
+/**
+ * Pairs the 8 remaining dogs again at random for the quarter-finals. Every
+ * result before the quarter-finals is kept. Paddles already tapped on a
+ * quarter-final are cleared. Tries again until the pairings actually change.
+ */
+export function redrawFinalEight(bracket: Bracket, now: Date = new Date(), seeds?: readonly string[]): Bracket {
+  if (!canRedrawFinalEight(bracket)) {
+    throw new Error(
+      'The final 8 can only be drawn again when all 8 dogs are known and no quarter-final has a result.',
+    );
+  }
+  const r = finalEightRoundIndex(bracket);
+  const before = quarterFinalPairings(bracket.rounds[r]);
+  const places = Array.from({ length: bracket.rounds[r - 1].length }, (_, i) => i);
+
+  let next = bracket;
+  let usedSeed = '';
+  for (let attempt = 0; attempt < 50; attempt++) {
+    usedSeed = seeds?.[attempt] ?? newShuffleSeed();
+    const trial = clone(bracket);
+    trial.redraw = { roundIndex: r, order: shuffleWithSeed(places, usedSeed), seed: usedSeed, at: now.toISOString() };
+    for (const match of trial.rounds[r]) clearResult(match);
+    next = resolveBracket(trial);
+    if (quarterFinalPairings(next.rounds[r]) !== before) break;
+  }
+
+  const pairs = next.rounds[r]
+    .map((m) => `${dogById(next, m.slotA)?.pedigreeName} v ${dogById(next, m.slotB)?.pedigreeName}`)
+    .join('; ');
+  next.tweaks.push({
+    at: now.toISOString(),
+    kind: 'redraw-eight',
+    detail: `Final 8 drawn again (seed ${usedSeed}): ${pairs}`,
+  });
+  return next;
 }
 
 // ---------------------------------------------------------------------------

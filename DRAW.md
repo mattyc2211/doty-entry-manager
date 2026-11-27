@@ -81,6 +81,11 @@ bracket of 64 with 17 byes. The semi-finalists are the final 4.
   in the bracket to judge it out of order, or tap a decided match to correct
   it. **List by round** shows the same matches as plain lists.
 - Byes need nothing done. They show as "Bye" in the bracket.
+- **Final 8 re-draw (Puppy and Show Dog only).** When 8 dogs are left, a
+  **final 8** panel lists the quarter-finals with a **Re-draw the final 8**
+  button. It pairs the same 8 dogs again at random and keeps every earlier
+  result. It can be pressed more than once. It goes away as soon as one
+  quarter-final has a recorded result. Each re-draw is logged with its seed.
 - When the semi-finals are filled, a **final 4** panel appears with a button to
   go to the next category.
 - When a round finishes, a backup file downloads by itself. See below.

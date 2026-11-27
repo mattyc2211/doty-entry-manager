@@ -267,4 +267,76 @@ check('categories are in running order with the committee counts', () => {
   assert.equal(draw.EXPECTED_TOTAL, 122);
 });
 
+/** Plays open matches until the quarter-finals hold all 8 dogs. */
+function playToFinalEight(bracket) {
+  let b = bracket;
+  while (draw.finalEight(b).length !== 8) {
+    const open = draw.allMatches(b).find((m) => m.status === 'pending' && draw.isPlayable(m));
+    for (let j = 0; j < 3; j++) b = draw.setVote(b, open.id, j, open.slotA);
+    b = draw.recordWinner(b, open.id);
+  }
+  return b;
+}
+
+const pairsOf = (round) => round.map((m) => [m.slotA, m.slotB].sort().join('|')).sort().join('/');
+
+check('the final 8 can be drawn again: same 8 dogs, new pairings, earlier results kept', () => {
+  for (const n of [48, 63]) {
+    const b = playToFinalEight(draw.buildBracket('puppy', dogs(n), SEED));
+    const r = draw.finalEightRoundIndex(b);
+    assert.equal(draw.canRedrawFinalEight(b), true);
+    const eight = draw.finalEight(b).map((d) => d.id).sort();
+    const decidedBefore = draw.allMatches(b).filter((m) => m.status === 'decided').map((m) => [m.id, m.winnerId]);
+
+    const again = draw.redrawFinalEight(b);
+    assert.deepEqual(draw.finalEight(again).map((d) => d.id).sort(), eight);
+    assert.notEqual(pairsOf(again.rounds[r]), pairsOf(b.rounds[r]));
+    assert.deepEqual(draw.allMatches(again).filter((m) => m.status === 'decided').map((m) => [m.id, m.winnerId]), decidedBefore);
+    assert.equal(again.tweaks.at(-1).kind, 'redraw-eight');
+    assert.equal(pairsOf(b.rounds[r]) === pairsOf(draw.resolveBracket(b).rounds[r]), true);
+
+    // It survives a save and load, and plays out to one winner.
+    const reloaded = draw.resolveBracket(JSON.parse(JSON.stringify(again)));
+    assert.equal(pairsOf(reloaded.rounds[r]), pairsOf(again.rounds[r]));
+    const done = playAll(reloaded);
+    assert.ok(eight.includes(draw.bracketWinner(done).id));
+    assert.equal(draw.realMatches(done).length, n - 1);
+  }
+});
+
+check('the final 8 cannot be drawn again too early or after a quarter-final result', () => {
+  const fresh = draw.buildBracket('show_dog', dogs(63), SEED);
+  assert.equal(draw.canRedrawFinalEight(fresh), false);
+  assert.throws(() => draw.redrawFinalEight(fresh));
+
+  let b = draw.redrawFinalEight(playToFinalEight(fresh));
+  const r = draw.finalEightRoundIndex(b);
+  const qf = b.rounds[r][0];
+  for (let j = 0; j < 3; j++) b = draw.setVote(b, qf.id, j, qf.slotA);
+  assert.equal(draw.canRedrawFinalEight(b), true); // paddles tapped, nothing recorded yet
+  b = draw.recordWinner(b, qf.id);
+  assert.equal(draw.canRedrawFinalEight(b), false);
+  assert.throws(() => draw.redrawFinalEight(b));
+});
+
+check('after a final 8 re-draw, correcting an earlier result puts the new winner in the right quarter-final', () => {
+  let b = draw.redrawFinalEight(playToFinalEight(draw.buildBracket('puppy', dogs(48), SEED)));
+  const r = draw.finalEightRoundIndex(b);
+  const earlier = b.rounds[r - 1][3];
+  const oldWinner = earlier.winnerId;
+  const newWinner = earlier.slotA === oldWinner ? earlier.slotB : earlier.slotA;
+  const place = b.rounds[r].findIndex((m) => m.slotA === oldWinner || m.slotB === oldWinner);
+  assert.equal(draw.feederMatch(b, b.rounds[r][place], b.rounds[r][place].slotA === oldWinner ? 'A' : 'B').id, earlier.id);
+
+  b = draw.correctResult(b, earlier.id, [newWinner, newWinner, newWinner]);
+  const match = b.rounds[r][place];
+  assert.ok(match.slotA === newWinner || match.slotB === newWinner);
+  assert.equal(draw.finalEight(b).some((d) => d.id === oldWinner), false);
+
+  // A decided quarter-final is found as depending on the match that feeds it.
+  for (let j = 0; j < 3; j++) b = draw.setVote(b, match.id, j, match.slotA);
+  b = draw.recordWinner(b, match.id);
+  assert.deepEqual(draw.dependentResults(b, earlier.id).map((m) => m.id), [match.id]);
+});
+
 console.log(`\n${passed} checks passed.`);

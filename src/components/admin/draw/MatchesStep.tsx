@@ -2,18 +2,22 @@ import { useState } from 'react';
 import { ChevronDown, Download } from 'lucide-react';
 import {
   CATEGORIES,
+  FINAL_EIGHT_REDRAW_CATEGORIES,
   allMatches,
   bracketWinner,
+  canRedrawFinalEight,
   categoryInfo,
   correctResult,
   currentRoundIndex,
   dogById,
   finalFour,
+  finalEightRoundIndex,
   finalFourReached,
   isPlayable,
   lastDecidedMatch,
   progress,
   recordWinner,
+  redrawFinalEight,
   setVote,
   tallyText,
   undoResult,
@@ -144,6 +148,10 @@ export function MatchesStep({ state, code, actions, judges, goTo, openCategory }
   const next = readOnly ? null : (picked ?? matches.find(isOpen) ?? null);
   const onCard = correcting ?? next;
 
+  // Puppy and Show Dog may draw their final 8 again, until a quarter-final is recorded.
+  const redrawAllowed =
+    !readOnly && FINAL_EIGHT_REDRAW_CATEGORIES.includes(code) && canRedrawFinalEight(bracket);
+
   const roundOf = (m: DrawMatch) => bracket.rounds[m.roundIndex];
   const leftInRound = next ? roundOf(next).filter((m) => m.status === 'pending').length : 0;
 
@@ -245,6 +253,38 @@ export function MatchesStep({ state, code, actions, judges, goTo, openCategory }
       </div>
 
       {autoBackupNote && <Notice tone="ok">{autoBackupNote}</Notice>}
+
+      {redrawAllowed && (
+        <Panel title={`${category.short} final 8`}>
+          <ol className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+            {bracket.rounds[finalEightRoundIndex(bracket)].map((match) => (
+              <li key={match.id} className="text-sm text-show-ink">
+                <span className="code mr-2 text-xs text-show-charcoal">Match {match.matchNumber}</span>
+                <span className="pedigree">{dogById(bracket, match.slotA)?.pedigreeName}</span>
+                <span className="mx-2 text-xs text-show-charcoal">v</span>
+                <span className="pedigree">{dogById(bracket, match.slotB)?.pedigreeName}</span>
+              </li>
+            ))}
+          </ol>
+          <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-show-rule pt-4">
+            <p className="mr-auto text-sm text-show-charcoal">
+              {bracket.redraw
+                ? `The final 8 was drawn again at ${clock(bracket.redraw.at)}. These are the quarter-finals now.`
+                : 'The final 8 is set. You can draw these 8 dogs again at random before the quarter-finals start.'}
+            </p>
+            <ConfirmButton
+              label={bracket.redraw ? 'Draw the final 8 again' : 'Re-draw the final 8'}
+              message={`This pairs the 8 remaining ${category.short} dogs again at random for the quarter-finals. Every result so far is kept. It cannot be done once a quarter-final has a result.`}
+              confirmLabel="Re-draw the final 8"
+              onConfirm={() => {
+                setPickedId(null);
+                setCorrectingId(null);
+                actions.updateBracket(code, (b) => redrawFinalEight(b));
+              }}
+            />
+          </div>
+        </Panel>
+      )}
 
       {four.length === 4 && (
         <Panel title={`${category.short} final 4`}>
