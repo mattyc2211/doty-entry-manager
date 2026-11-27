@@ -35,6 +35,21 @@ the three categories, with a dog in two categories counted in both. The tool
 works the bracket out from the number actually checked in, so 47 puppies gives a
 bracket of 64 with 17 byes. The semi-finalists are the final 4.
 
+## The check-in list and the committee's sheet
+
+The check-in lists are lined up with the committee's DOTY 26 sheet (renumbered
+9 November 2026), held in `src/data/catalogue2026.ts`:
+
+- Every dog shows its **catalogue number** (Puppy 1 to 48, Show Dog 49 to 111,
+  Neuter 112 to 122), on check-in, on the judging card and in the bracket.
+  Check-in is in number order and the search box finds a number.
+- Test entries and one entry that was made twice are left out, so the counts
+  are 48, 11 and 63.
+- The puppy the committee entered by hand (number 47) is added.
+- A dog that is in the entry system but not on the sheet is never dropped. It
+  stays in the list with no number and a red notice names it.
+- A line at the foot of the page lists what was left out and what was added.
+
 ## Step by step on the night
 
 ### 1. Check-in

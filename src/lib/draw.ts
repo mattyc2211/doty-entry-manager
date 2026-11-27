@@ -53,6 +53,8 @@ export interface DrawDog {
   exhibitorName: string;
   /** True for a dog typed in on the night because it was missing from entries. */
   manual?: boolean;
+  /** Entrant number in the printed catalogue, when the dog is on the committee's sheet. */
+  catalogueNumber?: number;
 }
 
 export interface SeededDog extends DrawDog {

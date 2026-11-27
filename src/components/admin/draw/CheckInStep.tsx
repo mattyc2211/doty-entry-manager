@@ -37,7 +37,7 @@ export function CheckInStep({
     .filter(
       (dog) =>
         !q ||
-        [dog.pedigreeName, dog.breed, dog.dogsNzRegistration, dog.exhibitorName].some((text) =>
+        [dog.pedigreeName, dog.breed, dog.dogsNzRegistration, dog.exhibitorName, String(dog.catalogueNumber ?? '')].some((text) =>
           text.toLowerCase().includes(q),
         ),
     );
@@ -169,7 +169,7 @@ export function CheckInStep({
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Find a dog, breed, registration or exhibitor"
+            placeholder="Find a number, dog, breed, registration or exhibitor"
             aria-label="Find a dog"
             className="h-11 w-full border border-show-rule bg-white pl-9 pr-3 text-sm"
           />
@@ -222,6 +222,11 @@ export function CheckInStep({
               onChange={() => toggle(dog.id)}
               className="h-5 w-5 shrink-0 accent-[var(--red)]"
             />
+            {dog.catalogueNumber !== undefined && (
+              <span className="code w-9 shrink-0 text-right text-base font-semibold text-show-ink">
+                {dog.catalogueNumber}
+              </span>
+            )}
             <span className="min-w-0 flex-1">
               <span className="pedigree block text-sm text-show-ink">
                 {dog.pedigreeName}

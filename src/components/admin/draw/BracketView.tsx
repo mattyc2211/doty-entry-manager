@@ -48,6 +48,7 @@ function Line({
           lost && 'text-show-charcoal line-through decoration-show-rule',
         )}
       >
+        {dog?.catalogueNumber !== undefined && <span className="code mr-1 font-semibold">{dog.catalogueNumber}</span>}
         {dog?.pedigreeName ?? empty}
       </span>
       {match.status === 'decided' && <span className="code shrink-0 text-xs text-show-ink">{votes}</span>}

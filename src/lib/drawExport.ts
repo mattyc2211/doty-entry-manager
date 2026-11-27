@@ -45,7 +45,8 @@ export interface ExportOptions {
 }
 
 function dogLabel(dog: SeededDog | null): string {
-  return dog ? dog.pedigreeName : '';
+  if (!dog) return '';
+  return dog.catalogueNumber ? `${dog.catalogueNumber}. ${dog.pedigreeName}` : dog.pedigreeName;
 }
 
 function slotLabel(bracket: Bracket, match: DrawMatch, side: 'A' | 'B'): string {

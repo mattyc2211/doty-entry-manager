@@ -31,6 +31,12 @@ import { MatchCard, waitingLabel } from './MatchCard';
 import { Button, ConfirmButton, DogName, Notice, Panel } from './ui';
 import type { StepProps } from './types';
 
+/** "55 Joyau Man Of The Moment": the catalogue number in front of the name when there is one. */
+function named(dog: { pedigreeName: string; catalogueNumber?: number } | null | undefined): string | undefined {
+  if (!dog) return undefined;
+  return dog.catalogueNumber !== undefined ? `${dog.catalogueNumber} ${dog.pedigreeName}` : dog.pedigreeName;
+}
+
 function clock(iso: string): string {
   return new Date(iso).toLocaleTimeString('en-NZ', { hour: 'numeric', minute: '2-digit' });
 }
@@ -69,7 +75,7 @@ function MatchRow({
         <span className="min-w-0 flex-1 text-sm text-show-charcoal">
           {winner ? (
             <>
-              <span className="pedigree text-show-ink">{winner.pedigreeName}</span> has a bye and goes straight
+              <span className="pedigree text-show-ink">{named(winner)}</span> has a bye and goes straight
               through
             </>
           ) : (
@@ -78,18 +84,18 @@ function MatchRow({
         </span>
       ) : match.status === 'decided' ? (
         <span className="min-w-0 flex-1 text-sm text-show-charcoal">
-          <span className="pedigree font-medium text-show-ink">{winner?.pedigreeName}</span> beat{' '}
-          <span className="pedigree">{loser?.pedigreeName}</span>{' '}
+          <span className="pedigree font-medium text-show-ink">{named(winner)}</span> beat{' '}
+          <span className="pedigree">{named(loser)}</span>{' '}
           <span className="code text-xs text-show-ink">{tallyText(match)}</span>
         </span>
       ) : (
         <span className="min-w-0 flex-1 text-sm text-show-ink">
           <span className={a ? 'pedigree' : 'text-show-charcoal'}>
-            {a?.pedigreeName ?? waitingLabel(bracket, match, 'A')}
+            {named(a) ?? waitingLabel(bracket, match, 'A')}
           </span>
           <span className="mx-2 text-xs text-show-charcoal">v</span>
           <span className={b ? 'pedigree' : 'text-show-charcoal'}>
-            {b?.pedigreeName ?? waitingLabel(bracket, match, 'B')}
+            {named(b) ?? waitingLabel(bracket, match, 'B')}
           </span>
         </span>
       )}
@@ -260,9 +266,9 @@ export function MatchesStep({ state, code, actions, judges, goTo, openCategory }
             {bracket.rounds[finalEightRoundIndex(bracket)].map((match) => (
               <li key={match.id} className="text-sm text-show-ink">
                 <span className="code mr-2 text-xs text-show-charcoal">Match {match.matchNumber}</span>
-                <span className="pedigree">{dogById(bracket, match.slotA)?.pedigreeName}</span>
+                <span className="pedigree">{named(dogById(bracket, match.slotA))}</span>
                 <span className="mx-2 text-xs text-show-charcoal">v</span>
-                <span className="pedigree">{dogById(bracket, match.slotB)?.pedigreeName}</span>
+                <span className="pedigree">{named(dogById(bracket, match.slotB))}</span>
               </li>
             ))}
           </ol>

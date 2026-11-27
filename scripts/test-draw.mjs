@@ -7,6 +7,7 @@
  */
 import assert from 'node:assert/strict';
 import * as draw from '../src/lib/draw.ts';
+import * as await_catalogue from '../src/data/catalogue2026.ts';
 
 let passed = 0;
 function check(name, fn) {
@@ -337,6 +338,43 @@ check('after a final 8 re-draw, correcting an earlier result puts the new winner
   for (let j = 0; j < 3; j++) b = draw.setVote(b, match.id, j, match.slotA);
   b = draw.recordWinner(b, match.id);
   assert.deepEqual(draw.dependentResults(b, earlier.id).map((m) => m.id), [match.id]);
+});
+
+check('the catalogue numbers 1 to 122 once each, and lines an entry list up with the sheet', () => {
+  const cat = await_catalogue;
+  const numbers = [];
+  for (const [code, first, count] of [['puppy', 1, 48], ['show_dog', 49, 63], ['neuter', 112, 11]]) {
+    assert.equal(cat.catalogueNumber(code, 'not-a-registration'), null);
+    numbers.push([code, first, count]);
+  }
+  assert.equal(cat.catalogueNumber('puppy', '04483-2025'), 1);
+  assert.equal(cat.catalogueNumber('puppy', '05293-2025'), 48);
+  assert.equal(cat.catalogueNumber('show_dog', '00925-2020'), 49);
+  assert.equal(cat.catalogueNumber('show_dog', 'No:00925-2020'), 49); // as typed into the entry form
+  assert.equal(cat.catalogueNumber('show_dog', '05518-2024'), 111);
+  assert.equal(cat.catalogueNumber('neuter', '02381-2020'), 112);
+  assert.equal(cat.catalogueNumber('neuter', '04047-2018'), 122);
+  // The same dog has a different number in each category.
+  assert.equal(cat.catalogueNumber('puppy', '05107-2025'), 8);
+  assert.equal(cat.catalogueNumber('show_dog', '05107-2025'), 56);
+
+  const d = (id, pedigreeName, reg) => ({ id, pedigreeName, breed: 'B', dogsNzRegistration: reg, exhibitorName: 'E' });
+  const { dogs: lined, report } = cat.applyCatalogue({
+    puppy: [d('p1', 'Real Puppy', '04483-2025'), d('t1', 'Ch Daisy Duck', '4321-2025')],
+    show_dog: [
+      d('s2', 'Joyau', '07278-2020'),
+      d('s3', 'Joyau again', '07278-2020'),
+      d('s1', 'Mossrose', 'No:00925-2020'),
+      d('t2', 'Test', '0123456789'),
+      d('x1', 'Not On The Sheet', '99999-2026'),
+    ],
+    neuter: [],
+  });
+  assert.deepEqual(lined.puppy.map((x) => [x.id, x.catalogueNumber]), [['p1', 1], ['late-puppy-47', 47]]);
+  assert.deepEqual(lined.show_dog.map((x) => [x.id, x.catalogueNumber]), [['s1', 49], ['s2', 55], ['x1', undefined]]);
+  assert.deepEqual(report.leftOut.map((x) => x.reason).sort(), ['entered twice', 'test entry', 'test entry']);
+  assert.deepEqual(report.added.map((x) => x.pedigreeName), ['CHESTERHOPE THE CHERRY ON TOP']);
+  assert.deepEqual(report.unnumbered.map((x) => x.pedigreeName), ['Not On The Sheet']);
 });
 
 console.log(`\n${passed} checks passed.`);

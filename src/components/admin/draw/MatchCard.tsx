@@ -81,7 +81,12 @@ function Corner({
       </p>
       {dog ? (
         <>
-          <p className="pedigree mt-0.5 text-lg leading-snug text-show-ink">{dog.pedigreeName}</p>
+          <p className="pedigree mt-0.5 text-lg leading-snug text-show-ink">
+            {dog.catalogueNumber !== undefined && (
+              <span className="code mr-2 font-semibold">No. {dog.catalogueNumber}</span>
+            )}
+            {dog.pedigreeName}
+          </p>
           <p className="text-xs text-show-charcoal">
             {dog.breed}
             {dog.exhibitorName && <> · {dog.exhibitorName}</>}

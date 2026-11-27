@@ -114,7 +114,12 @@ export function DogName({ dog, className }: { dog: DrawDog | SeededDog; classNam
   const seed = 'seed' in dog ? dog.seed : null;
   return (
     <span className={cn('block min-w-0', className)}>
-      <span className="pedigree block text-sm text-show-ink">{dog.pedigreeName}</span>
+      <span className="pedigree block text-sm text-show-ink">
+        {dog.catalogueNumber !== undefined && (
+          <span className="code mr-2 not-italic font-semibold normal-case">{dog.catalogueNumber}</span>
+        )}
+        {dog.pedigreeName}
+      </span>
       <span className="block text-xs text-show-charcoal">
         {dog.breed}
         {seed !== null && <span className="code"> · seed {seed}</span>}

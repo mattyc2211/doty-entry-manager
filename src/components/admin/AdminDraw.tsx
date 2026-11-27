@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Check } from 'lucide-react';
 import { fetchEntries } from '@/lib/admin';
 import { JUDGES_2026 } from '@/data/judges';
+import { applyCatalogue } from '@/data/catalogue2026';
 import {
   CATEGORIES,
   EXPECTED_TOTAL,
@@ -156,16 +157,22 @@ export function AdminDraw() {
   // dropped connection and travels with the JSON export.
   useEffect(() => {
     if (!entries) return;
-    const dogs = rosterFromEntries(entries);
+    const { dogs } = applyCatalogue(rosterFromEntries(entries));
     // An empty answer after a good one means the sign-in lapsed or the venue
     // connection hiccupped. Keep the list already saved on this machine.
     const saved = stateRef.current.roster;
     const savedCount = saved ? CATEGORIES.reduce((n, c) => n + saved.dogs[c.code].length, 0) : 0;
     const freshCount = CATEGORIES.reduce((n, c) => n + dogs[c.code].length, 0);
-    if (freshCount === 0 && savedCount > 0) return;
+    if ((entries.length === 0 || freshCount === 0) && savedCount > 0) return;
     if (JSON.stringify(dogs) === JSON.stringify(stateRef.current.roster?.dogs ?? null)) return;
     update((s) => ({ ...s, roster: { fetchedAt: new Date().toISOString(), dogs } }));
   }, [entries, update]);
+
+  // What lining the entry list up with the committee's sheet changed, shown so nothing is hidden.
+  const catalogue = useMemo(() => (entries ? applyCatalogue(rosterFromEntries(entries)).report : null), [entries]);
+  const numbered = state.roster
+    ? CATEGORIES.some((c) => state.roster!.dogs[c.code].some((dog) => dog.catalogueNumber !== undefined))
+    : false;
 
   const suggested = upNow(state);
   const liveTotal = state.roster ? CATEGORIES.reduce((n, c) => n + state.roster!.dogs[c.code].length, 0) : null;
@@ -224,6 +231,17 @@ export function AdminDraw() {
             <Notice tone="warn">{problem}</Notice>
           </div>
         )}
+
+        {catalogue && numbered && catalogue.unnumbered.length > 0 && (
+          <div className="mb-4">
+            <Notice tone="warn">
+              In the entry system but not on the committee's sheet, so with no catalogue number:{' '}
+              {catalogue.unnumbered.map((d) => d.pedigreeName).join('; ')}. They are still in the check-in
+              list. Ask the committee before ticking them.
+            </Notice>
+          </div>
+        )}
+
 
         {/* The category tabs double as the status board for the night. */}
         <div role="tablist" className="grid gap-px border border-show-rule bg-show-rule sm:grid-cols-4">
@@ -342,6 +360,29 @@ export function AdminDraw() {
           <div className="mt-5">
             <OverallResults state={state} actions={actions} judges={JUDGE_NAMES} />
           </div>
+        )}
+
+        {catalogue && (catalogue.leftOut.length > 0 || catalogue.added.length > 0) && (
+          <details className="mt-6 border border-show-rule bg-white px-4 py-2 text-sm text-show-charcoal">
+            <summary className="cursor-pointer">
+              The check-in lists match the committee's sheet of {EXPECTED_TOTAL} dogs
+              {catalogue.leftOut.length > 0 && <>. {catalogue.leftOut.length} entries left out</>}
+              {catalogue.added.length > 0 && <>. {catalogue.added.length} late entry added</>}. Tap to see which.
+            </summary>
+            <ul className="mt-2 space-y-1">
+              {catalogue.leftOut.map((d, i) => (
+                <li key={`out-${i}`}>
+                  Left out ({d.reason}): <span className="pedigree text-show-ink">{d.pedigreeName}</span>
+                </li>
+              ))}
+              {catalogue.added.map((d, i) => (
+                <li key={`in-${i}`}>
+                  Added (taken by hand, not in the entry system):{' '}
+                  <span className="pedigree text-show-ink">{d.pedigreeName}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
       </div>
 

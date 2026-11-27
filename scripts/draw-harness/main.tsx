@@ -1,7 +1,7 @@
 /**
  * Local test harness for the draw tool. Dev server only: `npm run dev`, then
  * open /scripts/draw-harness/index.html. It renders the real AdminDraw page
- * with a made-up entry list (48 puppies, 11 neuters, 63 show dogs), so the
+ * with made-up dogs on the real catalogue numbers (48 puppies, 11 neuters, 63 show dogs), so the
  * whole night can be clicked through without the organiser login or any real
  * exhibitor data. It is not part of the production build.
  */
@@ -10,40 +10,52 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { AdminShell } from '@/components/admin/AdminShell';
 import { AdminDraw } from '@/components/admin/AdminDraw';
+import { CATALOGUE_REGISTRATIONS } from '@/data/catalogue2026';
 import '@/index.css';
 
 const KENNELS = ['Bramblewood', 'Kowhai Ridge', 'Tussock Downs', 'Silverfern', 'Harbour Lights', 'Ngaio Park', 'Stonebridge', 'Windermere', 'Pounamu', 'Lakeview'];
 const NAMES = ['Midnight Serenade', 'Southern Cross', 'Quiet Thunder', 'Gold Rush', 'Paper Moon', 'Storm Chaser', 'Morning Glory', 'Wild Honey', 'Second Chance', 'Northern Star', 'Sweet Clementine', 'Black Tie Affair'];
 const BREEDS = ['Border Collie', 'Whippet', 'Cavalier King Charles Spaniel', 'Samoyed', 'Pembroke Welsh Corgi', 'Standard Poodle', 'Staffordshire Bull Terrier', 'Hungarian Vizsla'];
 
-function dog(prefix: string, i: number, title: string) {
-  return {
-    id: `${prefix}-${String(i).padStart(3, '0')}`,
-    pedigreeName: `${i % 3 === 0 ? 'Ch ' : ''}${KENNELS[i % KENNELS.length]} ${NAMES[(i * 7) % NAMES.length]} ${prefix.toUpperCase()}${i}`,
-    dogsNzRegistration: `0${(1000 + i * 37) % 9000}-20${20 + (i % 6)}`,
-    breed: BREEDS[i % BREEDS.length],
-    photoUrl: null,
-    events: [{ title }],
-  };
-}
+const TITLES = { puppy: 'Puppy of the Year', neuter: 'Neuter of the Year', show_dog: 'Show Dog of the Year' } as const;
+const PREFIX = { puppy: 'P', neuter: 'N', show_dog: 'S' } as const;
 
-function entries(count: { puppy: number; neuter: number; show: number }) {
-  const dogs = [
-    ...Array.from({ length: count.puppy }, (_, i) => dog('p', i + 1, 'Puppy of the Year')),
-    ...Array.from({ length: count.neuter }, (_, i) => dog('n', i + 1, 'Neuter of the Year')),
-    ...Array.from({ length: count.show }, (_, i) => dog('s', i + 1, 'Show Dog of the Year')),
-  ];
-  // One dog entered in two categories, as happens in the real list.
-  dogs[0].events.push({ title: 'Show Dog of the Year' });
-  return dogs.map((d, i) => ({ id: `sub-${i}`, exhibitorName: `Exhibitor ${i + 1}`, dogs: [d] }));
+/**
+ * One made-up dog per registration in the real catalogue, so the harness shows
+ * catalogue numbers and the same counts as the night (48, 11, 63). The puppy
+ * the committee entered by hand is left out here, as it is in the real entry
+ * list, and the tool adds it back. A dog in two categories is one entry with
+ * two events.
+ */
+function entries(count: { puppy: number; neuter: number; show_dog: number }) {
+  const byRegistration = new Map<string, { id: string; pedigreeName: string; dogsNzRegistration: string; breed: string; photoUrl: null; events: { title: string }[] }>();
+  for (const code of ['puppy', 'neuter', 'show_dog'] as const) {
+    CATALOGUE_REGISTRATIONS[code].slice(0, count[code]).forEach((registration, index) => {
+      if (registration === '04744-2025') return;
+      const i = index + 1;
+      const existing = byRegistration.get(registration);
+      if (existing) {
+        existing.events.push({ title: TITLES[code] });
+        return;
+      }
+      byRegistration.set(registration, {
+        id: `${PREFIX[code].toLowerCase()}-${String(i).padStart(3, '0')}`,
+        pedigreeName: `${i % 3 === 0 ? 'Ch ' : ''}${KENNELS[i % KENNELS.length]} ${NAMES[(i * 7) % NAMES.length]} ${PREFIX[code]}${i}`,
+        dogsNzRegistration: registration,
+        breed: BREEDS[i % BREEDS.length],
+        photoUrl: null,
+        events: [{ title: TITLES[code] }],
+      });
+    });
+  }
+  return [...byRegistration.values()].map((d, i) => ({ id: `sub-${i}`, exhibitorName: `Exhibitor ${i + 1}`, dogs: [d] }));
 }
 
 const params = new URLSearchParams(location.search);
 const data = entries({
   puppy: Number(params.get('puppy') ?? 48),
   neuter: Number(params.get('neuter') ?? 11),
-  // One fewer because the two-category dog counts in Show Dog as well.
-  show: Number(params.get('show') ?? 62),
+  show_dog: Number(params.get('show') ?? 63),
 });
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
