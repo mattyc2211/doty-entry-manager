@@ -147,3 +147,27 @@ export function downloadTextFile(fileName: string, content: string, mimeType: st
   link.remove();
   URL.revokeObjectURL(url);
 }
+
+/** Where the time of the last JSON backup is remembered, so the page can show it. */
+export const DRAW_BACKUP_KEY = `${DRAW_STORAGE_KEY}-last-backup`;
+
+/** When the last JSON backup was downloaded on this machine, or null. */
+export function lastBackupAt(): string | null {
+  try {
+    return localStorage.getItem(DRAW_BACKUP_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Downloads the full JSON backup and remembers when. Returns the time it was taken. */
+export function downloadBackup(state: DrawState, now: Date = new Date()): string {
+  downloadTextFile(`doty-draw-${SHOW_YEAR}-${fileStamp(now)}.json`, exportDrawJson(state), 'application/json');
+  const at = now.toISOString();
+  try {
+    localStorage.setItem(DRAW_BACKUP_KEY, at);
+  } catch {
+    // The file has still been downloaded. Only the reminder of when is lost.
+  }
+  return at;
+}

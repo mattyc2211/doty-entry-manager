@@ -35,27 +35,32 @@ function PaddleButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        'inline-flex h-10 w-20 items-center justify-center gap-1 border-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed',
+        'inline-flex h-11 w-full items-center justify-center gap-2 border-2 text-base font-semibold transition-colors disabled:cursor-not-allowed',
         colour === 'red' &&
-          (selected ? 'border-show-red bg-show-red text-white' : 'border-show-rule bg-white text-show-red'),
+          (selected
+            ? 'border-show-red bg-show-red text-white'
+            : 'border-show-rule bg-white text-show-red hover:border-show-red'),
         colour === 'white' &&
-          (selected ? 'border-show-ink bg-white text-show-ink' : 'border-show-rule bg-white text-show-charcoal'),
+          (selected
+            ? 'border-show-ink bg-white text-show-ink shadow-[inset_0_0_0_2px_var(--ink,#111)]'
+            : 'border-show-rule bg-white text-show-charcoal hover:border-show-ink'),
         !selected && disabled && 'opacity-40',
       )}
     >
-      {selected && <Check className="h-4 w-4" />}
+      {selected && <Check className="h-5 w-5" />}
       {colour === 'red' ? 'Red' : 'White'}
     </button>
   );
 }
 
-function waitingLabel(bracket: Bracket, match: DrawMatch, side: 'A' | 'B'): string {
+/** "Winner of match 12" for a place that is still waiting on an earlier match. */
+export function waitingLabel(bracket: Bracket, match: DrawMatch, side: 'A' | 'B'): string {
   const index = bracket.rounds[match.roundIndex].indexOf(match);
   const feeder = bracket.rounds[match.roundIndex - 1]?.[2 * index + (side === 'A' ? 0 : 1)];
   return feeder ? `Winner of match ${feeder.matchNumber}` : 'To be decided';
 }
 
-function Side({
+function Corner({
   bracket,
   match,
   side,
@@ -69,51 +74,69 @@ function Side({
   won: boolean;
 }) {
   return (
-    <div className={cn('flex items-center gap-3 px-4 py-2.5', won && 'bg-show-wash')}>
-      <span
-        className={cn(
-          'code inline-flex h-6 w-14 shrink-0 items-center justify-center border text-[11px] font-semibold uppercase',
-          side === 'A' ? 'border-show-red bg-show-red text-white' : 'border-show-ink bg-white text-show-ink',
-        )}
-      >
-        {side === 'A' ? 'Red' : 'White'}
-      </span>
+    <div className={cn('min-w-0 border-t-4 px-4 py-3', side === 'A' ? 'border-show-red' : 'border-show-ink', won && 'bg-show-wash')}>
+      <p className={cn('code text-xs font-semibold uppercase', side === 'A' ? 'text-show-red' : 'text-show-ink')}>
+        {side === 'A' ? 'Red paddle' : 'White paddle'}
+        {won && <span className="ml-2 text-show-paid">Winner</span>}
+      </p>
       {dog ? (
-        <DogName dog={dog} className="flex-1" />
+        <>
+          <p className="pedigree mt-0.5 text-lg leading-snug text-show-ink">{dog.pedigreeName}</p>
+          <p className="text-xs text-show-charcoal">
+            {dog.breed}
+            {dog.exhibitorName && <> · {dog.exhibitorName}</>}
+          </p>
+        </>
       ) : (
-        <span className="flex-1 text-sm text-show-charcoal">{waitingLabel(bracket, match, side)}</span>
+        <p className="mt-1 text-sm text-show-charcoal">{waitingLabel(bracket, match, side)}</p>
       )}
-      {won && <span className="shrink-0 text-xs font-semibold text-show-paid">Winner</span>}
     </div>
   );
 }
 
+/**
+ * The full card for one match: both dogs, a red and a white paddle button for
+ * each judge, and the button that records the winner. The Matches step shows
+ * one of these at a time, for the match being judged or corrected.
+ */
 export function MatchCard({
   bracket,
   match,
   judges,
   readOnly,
+  initialCorrecting = false,
+  heading,
   onVote,
   onRecord,
   onCorrect,
+  onClose,
 }: {
   bracket: Bracket;
   match: DrawMatch;
   judges: readonly string[];
   readOnly: boolean;
+  /** Open a decided match straight into correction. */
+  initialCorrecting?: boolean;
+  /** Shown at the start of the card's header line, for example "Judging now". */
+  heading?: string;
   onVote: (judgeIndex: number, dogId: string | null) => void;
   onRecord: () => void;
   onCorrect: (votes: (string | null)[]) => void;
+  /** Called when a correction is saved or cancelled. */
+  onClose?: () => void;
 }) {
   // While correcting a decided match, paddles are edited here and only saved
   // on "Save correction", so a half-made correction never touches the bracket.
-  const [draft, setDraft] = useState<(string | null)[] | null>(null);
+  const [draft, setDraft] = useState<(string | null)[] | null>(() =>
+    initialCorrecting && match.status === 'decided' ? match.votes.slice() : null,
+  );
 
   const dogA = dogById(bracket, match.slotA);
   const dogB = dogById(bracket, match.slotB);
   const header = (
     <div className="flex items-center justify-between border-b border-show-rule px-4 py-2">
       <span className="code text-xs text-show-charcoal">
+        {heading && <span className="mr-3 font-semibold uppercase text-show-red">{heading}</span>}
         Match {match.matchNumber} · {match.roundLabel}
       </span>
       {match.status === 'decided' && (
@@ -156,24 +179,39 @@ export function MatchCard({
     else onVote(judgeIndex, next);
   };
 
+  // A unanimous decision in one tap.
+  const pickAll = (dogId: string | null) => {
+    if (correcting) setDraft(votes.map(() => dogId));
+    else votes.forEach((_, judgeIndex) => onVote(judgeIndex, dogId));
+  };
+
+  const close = () => {
+    setDraft(null);
+    onClose?.();
+  };
+
   return (
-    <div className={cn('border bg-white', correcting ? 'border-show-red' : 'border-show-rule')}>
+    <div className={cn('border-2 bg-white', correcting ? 'border-show-red' : 'border-show-ink')}>
       {header}
-      <div className="divide-y divide-show-rule">
-        <Side bracket={bracket} match={match} side="A" dog={dogA} won={!correcting && match.winnerId !== null && match.winnerId === match.slotA} />
-        <Side bracket={bracket} match={match} side="B" dog={dogB} won={!correcting && match.winnerId !== null && match.winnerId === match.slotB} />
+      {correcting && (
+        <p className="border-b border-show-rule bg-show-wash px-4 py-2 text-sm font-medium text-show-red">
+          Correcting this result. Nothing changes until you press Save correction.
+        </p>
+      )}
+      <div className="grid grid-cols-2 divide-x divide-show-rule">
+        <Corner bracket={bracket} match={match} side="A" dog={dogA} won={!correcting && match.winnerId !== null && match.winnerId === match.slotA} />
+        <Corner bracket={bracket} match={match} side="B" dog={dogB} won={!correcting && match.winnerId !== null && match.winnerId === match.slotB} />
       </div>
 
       {!playable ? (
-        <p className="border-t border-show-rule px-4 py-3 text-xs text-show-charcoal">
+        <p className="border-t border-show-rule px-4 py-3 text-sm text-show-charcoal">
           Waiting on earlier matches.
         </p>
       ) : (
         <div className="border-t border-show-rule px-4 py-3">
           <div className="space-y-2">
             {judges.map((judge, judgeIndex) => (
-              <div key={judge} className="flex items-center gap-3">
-                <span className="min-w-0 flex-1 truncate text-sm text-show-ink">{judge}</span>
+              <div key={judge} className="grid grid-cols-[1fr_9rem_1fr] items-center gap-3 max-sm:grid-cols-[1fr_5.5rem_1fr]">
                 <PaddleButton
                   colour="red"
                   label={`${judge}: red paddle for ${dogA?.pedigreeName ?? 'dog A'}`}
@@ -181,6 +219,10 @@ export function MatchCard({
                   disabled={!paddlesOpen}
                   onClick={() => pick(judgeIndex, match.slotA)}
                 />
+                <p className="text-center text-xs leading-tight text-show-charcoal">
+                  Judge {judgeIndex + 1}
+                  <span className="block font-medium text-show-ink">{judge}</span>
+                </p>
                 <PaddleButton
                   colour="white"
                   label={`${judge}: white paddle for ${dogB?.pedigreeName ?? 'dog B'}`}
@@ -192,13 +234,33 @@ export function MatchCard({
             ))}
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            <p className="code mr-auto text-sm text-show-ink">
+          {paddlesOpen && (
+            <div className="mt-1.5 grid grid-cols-[1fr_9rem_1fr] gap-3 max-sm:grid-cols-[1fr_5.5rem_1fr]">
+              <button
+                type="button"
+                onClick={() => pickAll(match.slotA)}
+                className="text-xs text-show-charcoal underline hover:text-show-red"
+              >
+                All three red
+              </button>
+              <span />
+              <button
+                type="button"
+                onClick={() => pickAll(match.slotB)}
+                className="text-xs text-show-charcoal underline hover:text-show-ink"
+              >
+                All three white
+              </button>
+            </div>
+          )}
+
+          <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-show-rule pt-3">
+            <p className="code mr-auto text-base font-semibold text-show-ink">
               Red {tally.a} - {tally.b} White
             </p>
 
             {match.status === 'pending' && !readOnly && (
-              <Button variant="primary" disabled={!canDecide(match)} onClick={onRecord}>
+              <Button variant="primary" className="min-h-12 px-6 text-base" disabled={!canDecide(match)} onClick={onRecord}>
                 {majorityDog ? `Record winner: ${majorityDog.pedigreeName}` : 'Record winner'}
               </Button>
             )}
@@ -213,15 +275,16 @@ export function MatchCard({
               <>
                 <Button
                   variant="primary"
+                  className="min-h-12 px-6 text-base"
                   disabled={tally.majorityWinnerId === null}
                   onClick={() => {
                     onCorrect(votes);
-                    setDraft(null);
+                    close();
                   }}
                 >
                   {majorityDog ? `Save correction: ${majorityDog.pedigreeName}` : 'Save correction'}
                 </Button>
-                <Button variant="quiet" onClick={() => setDraft(null)}>
+                <Button variant="quiet" onClick={close}>
                   Cancel
                 </Button>
               </>
@@ -234,10 +297,10 @@ export function MatchCard({
             </p>
           )}
           {winnerChanges && (
-            <p className="mt-2 text-xs text-show-red">
+            <p className="mt-2 text-sm text-show-red">
               This changes the winner.{' '}
               {cleared > 0
-                ? `${cleared} later ${cleared === 1 ? 'result depends' : 'results depend'} on this match and may be cleared for re-judging.`
+                ? `${cleared} later ${cleared === 1 ? 'result depends' : 'results depend'} on this match and will be cleared for re-judging.`
                 : 'No later results are affected.'}
             </p>
           )}

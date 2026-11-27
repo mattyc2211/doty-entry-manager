@@ -17,13 +17,14 @@ import {
 } from '@/lib/draw';
 import { resultsCsv, workbookSheets } from '@/lib/drawExport';
 import {
+  downloadBackup,
   downloadTextFile,
-  exportDrawJson,
   fileStamp,
   importDrawJson,
   resetAll,
   resetCategory,
 } from '@/lib/drawStore';
+import { BracketView } from './BracketView';
 import { Button, ConfirmButton, DogName, Notice, Panel } from './ui';
 import type { DrawActions, StepProps } from './types';
 
@@ -104,6 +105,11 @@ export function CategoryResults({ state, code }: { state: DrawState; code: Categ
             <p className="mt-2 text-sm text-show-charcoal">Not reached yet</p>
           )}
         </div>
+      </div>
+
+      <div className="mt-6 print:hidden">
+        <p className="label mb-2">Bracket</p>
+        <BracketView bracket={bracket} />
       </div>
 
       {bracket.rounds.map((round) => (
@@ -206,11 +212,7 @@ export function ExportBar({ state, judges }: { state: DrawState; judges: readonl
   return (
     <Panel title="Export">
       <div className="flex flex-wrap gap-3">
-        <Button
-          onClick={() =>
-            downloadTextFile(`doty-draw-2026-${fileStamp()}.json`, exportDrawJson(state), 'application/json')
-          }
-        >
+        <Button onClick={() => downloadBackup(state)}>
           <Download className="h-4 w-4" /> JSON (full backup)
         </Button>
         <Button

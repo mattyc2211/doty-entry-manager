@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Check } from 'lucide-react';
 import { fetchEntries } from '@/lib/admin';
 import { JUDGES_2026 } from '@/data/judges';
 import {
@@ -26,11 +27,19 @@ import type { DrawActions, DrawStep as Step } from './draw/types';
 type Tab = CategoryCode | 'overall';
 
 const STEPS: { key: Step; label: string }[] = [
-  { key: 'checkin', label: '1. Check-in' },
-  { key: 'draw', label: '2. Draw' },
-  { key: 'matches', label: '3. Matches' },
-  { key: 'results', label: '4. Results' },
+  { key: 'checkin', label: 'Check-in' },
+  { key: 'draw', label: 'Draw' },
+  { key: 'matches', label: 'Matches' },
+  { key: 'results', label: 'Results' },
 ];
+
+/** Whether a step's work is finished for a category, for the tick on the step bar. */
+function stepDone(cat: CategoryState, step: Step): boolean {
+  if (step === 'checkin') return cat.checkInConfirmed;
+  if (step === 'draw') return cat.locked;
+  if (step === 'matches') return cat.bracket !== null && cat.locked && bracketWinner(cat.bracket) !== null;
+  return cat.complete;
+}
 
 const JUDGE_NAMES = JUDGES_2026.map((judge) => judge.name);
 
@@ -74,8 +83,20 @@ export function AdminDraw() {
   const stateRef = useRef(state);
   const [problem, setProblem] = useState<string | null>(null);
 
-  const [tab, setTab] = useState<Tab>(() => upNow(state) ?? 'overall');
-  const [steps, setSteps] = useState<Partial<Record<CategoryCode, Step>>>({});
+  const [tab, setTabOnly] = useState<Tab>(() => upNow(state) ?? 'overall');
+  const [steps, setSteps] = useState<Partial<Record<CategoryCode, Step>>>(() => {
+    const first = upNow(state);
+    return first ? { [first]: suggestedStep(state.categories[first]) } : {};
+  });
+  // Opening a category lands on the step it is up to. After that the step only
+  // changes when a button says so, never by itself in the middle of judging.
+  const setTab = useCallback((next: Tab) => {
+    if (next !== 'overall') {
+      setSteps((cur) => ({ ...cur, [next]: suggestedStep(stateRef.current.categories[next]) }));
+    }
+    setTabOnly(next);
+    window.scrollTo({ top: 0 });
+  }, []);
 
   // Every change goes through here: apply it, save it, then show it. If the
   // change is refused (a rule in draw.ts) nothing is saved and the reason is shown.
@@ -136,6 +157,12 @@ export function AdminDraw() {
   useEffect(() => {
     if (!entries) return;
     const dogs = rosterFromEntries(entries);
+    // An empty answer after a good one means the sign-in lapsed or the venue
+    // connection hiccupped. Keep the list already saved on this machine.
+    const saved = stateRef.current.roster;
+    const savedCount = saved ? CATEGORIES.reduce((n, c) => n + saved.dogs[c.code].length, 0) : 0;
+    const freshCount = CATEGORIES.reduce((n, c) => n + dogs[c.code].length, 0);
+    if (freshCount === 0 && savedCount > 0) return;
     if (JSON.stringify(dogs) === JSON.stringify(stateRef.current.roster?.dogs ?? null)) return;
     update((s) => ({ ...s, roster: { fetchedAt: new Date().toISOString(), dogs } }));
   }, [entries, update]);
@@ -171,39 +198,19 @@ export function AdminDraw() {
         @page { margin: 12mm; }
       }`}</style>
 
-      <div className="mx-auto max-w-6xl px-5 py-10 lg:px-8 print:hidden">
-        <section className="mb-6 border border-show-rule bg-white p-6">
+      <div className="mx-auto max-w-6xl px-5 py-5 lg:px-8 print:hidden">
+        <div className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
           <h1 className="display text-2xl text-show-ink">Draw</h1>
-          <p className="mt-2 text-sm text-show-charcoal">
-            Running order: Puppy first, then Neuter, then Show Dog. Run one category at a time through to its
-            final 4, then start the next category. Winners are announced at the completion of Dog judging.
+          <p className="text-sm text-show-charcoal">
+            Puppy first, then Neuter, then Show Dog. Each runs to its final 4 before the next one starts.
           </p>
-          <ol className="mt-5 grid gap-px border border-show-rule bg-show-rule sm:grid-cols-3">
-            {CATEGORIES.map((category, i) => (
-              <li key={category.code} className="bg-white p-4">
-                <p className="label">
-                  {i + 1}. {category.short}
-                  {suggested === category.code && <span className="ml-2 text-show-red">Up now</span>}
-                </p>
-                <p className="mt-1 text-sm text-show-ink">{categoryStatus(state.categories[category.code])}</p>
-                <p className="mt-1 text-xs text-show-charcoal">
-                  Expected {category.expected}
-                  {state.roster && <> · entry list {state.roster.dogs[category.code].length}</>}
-                </p>
-              </li>
-            ))}
-          </ol>
-          <p className="mt-3 text-xs text-show-charcoal">
-            Committee count, 9 Nov 2026: {EXPECTED_TOTAL} dogs across the three categories (a dog in two
-            categories counts in both).
-            {liveTotal !== null && <> The entry list has {liveTotal}.</>}
-          </p>
-        </section>
+        </div>
 
         {liveMismatch && (
-          <div className="mb-6">
+          <div className="mb-4">
             <Notice tone="warn">
-              The entry list does not match the committee count:{' '}
+              The entry list does not match the committee count of {EXPECTED_TOTAL}
+              {liveTotal !== null && <> (the entry list has {liveTotal})</>}:{' '}
               {CATEGORIES.filter((c) => state.roster!.dogs[c.code].length !== c.expected)
                 .map((c) => `${c.short} has ${state.roster!.dogs[c.code].length}, expected ${c.expected}`)
                 .join('; ')}
@@ -213,31 +220,62 @@ export function AdminDraw() {
         )}
 
         {problem && (
-          <div className="mb-6">
+          <div className="mb-4">
             <Notice tone="warn">{problem}</Notice>
           </div>
         )}
 
-        <div className="flex flex-wrap border border-show-rule bg-white">
-          {[...CATEGORIES.map((c) => ({ key: c.code as Tab, label: c.short })), { key: 'overall' as Tab, label: 'Overall' }].map(
-            (item) => (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => setTab(item.key)}
-                className={cn(
-                  'px-5 py-3 text-sm transition-colors',
-                  tab === item.key ? 'bg-show-ink text-white' : 'text-show-charcoal hover:text-show-ink',
+        {/* The category tabs double as the status board for the night. */}
+        <div role="tablist" className="grid gap-px border border-show-rule bg-show-rule sm:grid-cols-4">
+          {CATEGORIES.map((category, i) => (
+            <button
+              key={category.code}
+              type="button"
+              role="tab"
+              aria-selected={tab === category.code}
+              onClick={() => setTab(category.code)}
+              className={cn(
+                'px-4 py-3 text-left transition-colors',
+                tab === category.code ? 'bg-show-ink text-white' : 'bg-white text-show-ink hover:bg-show-wash',
+              )}
+            >
+              <span className="block text-sm font-medium">
+                {i + 1}. {category.short}
+                {suggested === category.code && (
+                  <span
+                    className={cn(
+                      'ml-2 px-1.5 py-0.5 text-[11px] font-semibold',
+                      tab === category.code ? 'bg-white text-show-red' : 'bg-show-red text-white',
+                    )}
+                  >
+                    Up now
+                  </span>
                 )}
-              >
-                {item.label}
-              </button>
-            ),
-          )}
+              </span>
+              <span className={cn('mt-0.5 block text-xs', tab === category.code ? 'text-white/80' : 'text-show-charcoal')}>
+                {categoryStatus(state.categories[category.code])}
+              </span>
+            </button>
+          ))}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'overall'}
+            onClick={() => setTab('overall')}
+            className={cn(
+              'px-4 py-3 text-left transition-colors',
+              tab === 'overall' ? 'bg-show-ink text-white' : 'bg-white text-show-ink hover:bg-show-wash',
+            )}
+          >
+            <span className="block text-sm font-medium">Overall</span>
+            <span className={cn('mt-0.5 block text-xs', tab === 'overall' ? 'text-white/80' : 'text-show-charcoal')}>
+              Winners, backup, reset
+            </span>
+          </button>
         </div>
 
         {activeCategory ? (
-          <div className="mt-5 space-y-5">
+          <div className="mt-4 space-y-4">
             {outOfOrder.length > 0 && !state.categories[activeCategory.code].complete && (
               <Notice>
                 Running order: {outOfOrder.map((c) => c.short).join(' and ')}{' '}
@@ -246,25 +284,36 @@ export function AdminDraw() {
               </Notice>
             )}
 
-            <div className="flex flex-wrap gap-2">
-              {STEPS.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => goTo(item.key)}
-                  className={cn(
-                    'border px-4 py-2 text-sm transition-colors',
-                    step === item.key
-                      ? 'border-show-ink bg-white font-medium text-show-ink'
-                      : 'border-show-rule bg-white text-show-charcoal hover:text-show-ink',
-                  )}
-                >
-                  {item.label}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+              <h2 className="display mr-auto text-xl text-show-ink">{activeCategory.title}</h2>
+              <ol className="flex flex-wrap gap-2">
+                {STEPS.map((item, i) => {
+                  const done = stepDone(state.categories[activeCategory.code], item.key);
+                  return (
+                    <li key={item.key}>
+                      <button
+                        type="button"
+                        aria-current={step === item.key ? 'step' : undefined}
+                        onClick={() => goTo(item.key)}
+                        className={cn(
+                          'inline-flex items-center gap-2 border px-3 py-2 text-sm transition-colors',
+                          step === item.key
+                            ? 'border-show-ink bg-show-ink font-medium text-white'
+                            : 'border-show-rule bg-white text-show-charcoal hover:text-show-ink',
+                        )}
+                      >
+                        {done ? (
+                          <Check className={cn('h-4 w-4', step === item.key ? 'text-white' : 'text-show-paid')} aria-label="done" />
+                        ) : (
+                          <span className="code text-xs">{i + 1}</span>
+                        )}
+                        {item.label}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
             </div>
-
-            <h2 className="display text-xl text-show-ink">{activeCategory.title}</h2>
 
             {step === 'checkin' && (
               <CheckInStep
@@ -274,18 +323,19 @@ export function AdminDraw() {
                 actions={actions}
                 judges={JUDGE_NAMES}
                 goTo={goTo}
+                openCategory={setTab}
                 entriesLoading={isLoading}
                 entriesError={error ? (error as Error).message : null}
               />
             )}
             {step === 'draw' && (
-              <DrawStep key={activeCategory.code} state={state} code={activeCategory.code} actions={actions} judges={JUDGE_NAMES} goTo={goTo} />
+              <DrawStep key={activeCategory.code} state={state} code={activeCategory.code} actions={actions} judges={JUDGE_NAMES} goTo={goTo} openCategory={setTab} />
             )}
             {step === 'matches' && (
-              <MatchesStep key={activeCategory.code} state={state} code={activeCategory.code} actions={actions} judges={JUDGE_NAMES} goTo={goTo} />
+              <MatchesStep key={activeCategory.code} state={state} code={activeCategory.code} actions={actions} judges={JUDGE_NAMES} goTo={goTo} openCategory={setTab} />
             )}
             {step === 'results' && (
-              <ResultsStep key={activeCategory.code} state={state} code={activeCategory.code} actions={actions} judges={JUDGE_NAMES} goTo={goTo} />
+              <ResultsStep key={activeCategory.code} state={state} code={activeCategory.code} actions={actions} judges={JUDGE_NAMES} goTo={goTo} openCategory={setTab} />
             )}
           </div>
         ) : (

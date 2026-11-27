@@ -15,4 +15,6 @@ export interface StepProps {
   actions: DrawActions;
   judges: readonly string[];
   goTo: (step: DrawStep) => void;
+  /** Switches to another category's tab. */
+  openCategory: (code: CategoryCode) => void;
 }

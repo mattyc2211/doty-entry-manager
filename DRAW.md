@@ -13,7 +13,8 @@ Show: Saturday 28 November 2026. Judges: Preetham Thukaram, Kim Tosi, John Bryso
 2. Running order is **Puppy, then Neuter, then Show Dog**. Run one category
    through to its final 4, then start the next category.
 3. For each category: **Check-in, Draw, Matches, Results**.
-4. Press **JSON (full backup)** after every round.
+4. A backup file downloads by itself each time a round finishes. **Save backup**
+   on the Matches step takes one at any other time.
 5. Winners are announced at the completion of Dog judging. They are on the
    **Overall** tab.
 
@@ -38,19 +39,20 @@ bracket of 64 with 17 byes. The semi-finalists are the final 4.
 
 ### 1. Check-in
 
-- Open `/admin/draw` and sign in. The top panel shows the three categories, the
-  expected count for each, and how many dogs the entry list has.
-- Pick the category tab. Step **1. Check-in** lists every entered dog with its
-  breed, Dogs NZ registration and exhibitor.
+- Open `/admin/draw` and sign in. The four boxes across the top are the three
+  categories and Overall. Each category box shows where it is up to, and the
+  one to work on is marked **Up now**.
+- Step **1 Check-in** lists every entered dog with its breed, Dogs NZ
+  registration and exhibitor.
 - Tick each dog that is present. **Check all** then unticking the absent dogs is
   usually quickest. The search box finds a dog by name, breed, registration or
-  exhibitor.
-- The counter reads "Checked 47 of 48 expected". A red warning lists the
-  difference whenever the count does not match.
+  exhibitor. **Not checked in** shows only the dogs still to tick.
+- The bar at the top reads "Checked in 47 of 48 expected" and stays in view
+  while you scroll. With 15 or fewer dogs missing, their names are listed.
 - A dog missing from the list: fill in **Add a dog missing from entries**. It is
   added and ticked. A dog added by mistake has a **Remove** link.
-- Press **Confirm N dogs**. If the count differs from the expected count you
-  must tick a box saying the number is correct first.
+- Press **Confirm N dogs** in the bar. If the count differs from the expected
+  count the tool asks once whether the number is right.
 - A dog entered in two categories appears in both lists. That is correct. Check
   it in for each category it is competing in.
 
@@ -65,17 +67,23 @@ bracket of 64 with 17 byes. The semi-finalists are the final 4.
 
 ### 3. Matches
 
-- The round being judged is at the top, marked **Judging now**. Later rounds
-  follow, then finished rounds, which are folded away.
-- Each match card lists two dogs. The first-listed dog is **red**. The
-  second-listed dog is **white**.
+- One match at a time is on the big card marked **Judging now**. The dog on the
+  left is **red**. The dog on the right is **white**.
 - For each judge, tap **Red** or **White** to match the paddle they hold up.
-  The tally updates as you go, for example "Red 2 - 0 White".
-- **Record winner** lights up once two judges agree (2-0, 2-1 or 3-0). Press it
-  and the winner moves into the next round automatically.
-- A bye card reads "Bye, advances automatically". Nothing to do.
-- When the semi-finals are filled, a **final 4** panel appears. That is the
-  point to start the next category.
+  **All three red** and **All three white** fill a unanimous decision in one
+  tap. The tally updates as you go, for example "Red 2 - 1 White".
+- **Record winner** lights up once two judges agree (2-0, 2-1 or 3-0). Press it.
+  The winner moves into the next round and the next match comes onto the card
+  by itself.
+- Under the card is the **Bracket**: every round as a column, each match joined
+  to the two that feed it, winners moving left to right. Finished rounds fold
+  away as the night goes on, and **Show from** brings them back. Tap any match
+  in the bracket to judge it out of order, or tap a decided match to correct
+  it. **List by round** shows the same matches as plain lists.
+- Byes need nothing done. They show as "Bye" in the bracket.
+- When the semi-finals are filled, a **final 4** panel appears with a button to
+  go to the next category.
+- When a round finishes, a backup file downloads by itself. See below.
 
 ### 4. Results
 
@@ -104,10 +112,11 @@ written to a "Changes made after the shuffle" list so the draw stays auditable.
 
 - **Wrong paddle before recording.** Tap the right paddle. Tapping a selected
   paddle again clears it.
-- **Undo last result.** Reopens the most recent result in that category. The
-  paddles stay ticked so you can fix them and record again.
-- **Correct result** on any decided match. Change the paddles and press **Save
-  correction**. If the winner changes, the new winner moves forward and any
+- **Undo last result** in the bar at the top. Reopens the most recent result in
+  that category and puts it back on the card. The paddles stay ticked so you
+  can fix them and record again.
+- **Correct a result.** Tap the decided match in the bracket (or **Correct** in
+  the list). Change the paddles and press **Save correction**. If the winner changes, the new winner moves forward and any
   later result that involved the old winner is cleared, ready to be judged
   again. If the winner stays the same, nothing later is touched.
 - **A dog withdraws after the lock.** Record all three paddles for its
@@ -127,7 +136,11 @@ written to a "Changes made after the shuffle" list so the draw stays auditable.
   tool only reads the entry list, the same way the Entries page does.
 - A copy of the entry list is kept with the draw, so check-in still works if
   the venue connection drops after the page has loaded once.
-- Because the draw lives in one browser, **the JSON export is the backup**.
+- Because the draw lives in one browser, **the JSON export is the backup**. One
+  downloads automatically to the laptop's Downloads folder whenever a round
+  finishes, and the bar on the Matches step shows the time of the last one.
+- If the sign-in lapses or the connection drops and the entry list comes back
+  empty, the list already saved on the laptop is kept.
 
 Exports are on step 4 and on the Overall tab:
 
@@ -201,6 +214,10 @@ This runs the bracket rules in `src/lib/draw.ts` with plain node: sizes and byes
 for 48, 63 and 11, match counts, winners advancing, the 2-of-3 paddle rule,
 corrections and tweaks.
 
+To click through the tool with no sign-in and no real data, run `npm run dev`
+and open `/scripts/draw-harness/index.html`. It loads 48 puppies, 11 neuters and
+63 show dogs with made-up names. It exists only on the dev server.
+
 ## Deploying
 
 Amplify builds and deploys on every push to the branch it watches (`main`,
@@ -224,7 +241,8 @@ src/lib/draw.ts                     bracket rules: sizes, seeding, paddles, resu
 src/lib/drawStore.ts                localStorage, JSON import and export, resets
 src/lib/drawExport.ts               CSV and spreadsheet rows (pure)
 src/components/admin/AdminDraw.tsx  the page
-src/components/admin/draw/          the four steps, match card, results
+src/components/admin/draw/          the four steps, match card, bracket view, results
+scripts/draw-harness/               dev-only page with made-up dogs for trying the tool
 scripts/make-draw-spreadsheet.mjs   spreadsheet fallback generator
 scripts/test-draw.mjs               bracket checks
 doty-draw-2026.xlsx                 the generated fallback file

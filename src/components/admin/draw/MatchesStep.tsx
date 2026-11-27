@@ -1,27 +1,121 @@
 import { useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Download } from 'lucide-react';
 import {
+  CATEGORIES,
+  allMatches,
+  bracketWinner,
   categoryInfo,
   correctResult,
   currentRoundIndex,
   dogById,
   finalFour,
+  finalFourReached,
+  isPlayable,
   lastDecidedMatch,
   progress,
   recordWinner,
   setVote,
+  tallyText,
   undoResult,
+  type Bracket,
+  type DrawMatch,
 } from '@/lib/draw';
+import { downloadBackup, lastBackupAt } from '@/lib/drawStore';
 import { cn } from '@/lib/utils';
-import { MatchCard } from './MatchCard';
+import { BracketView } from './BracketView';
+import { MatchCard, waitingLabel } from './MatchCard';
 import { Button, ConfirmButton, DogName, Notice, Panel } from './ui';
 import type { StepProps } from './types';
 
-export function MatchesStep({ state, code, actions, judges, goTo }: StepProps) {
+function clock(iso: string): string {
+  return new Date(iso).toLocaleTimeString('en-NZ', { hour: 'numeric', minute: '2-digit' });
+}
+
+/** One line for a match that is not the one on the big card. */
+function MatchRow({
+  bracket,
+  match,
+  active,
+  readOnly,
+  onJudge,
+  onCorrect,
+}: {
+  bracket: Bracket;
+  match: DrawMatch;
+  active: boolean;
+  readOnly: boolean;
+  onJudge: () => void;
+  onCorrect: () => void;
+}) {
+  const a = dogById(bracket, match.slotA);
+  const b = dogById(bracket, match.slotB);
+  const winner = dogById(bracket, match.winnerId);
+  const loser = match.winnerId === match.slotA ? b : a;
+
+  return (
+    <li
+      className={cn(
+        'flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-show-rule px-4 py-2.5 last:border-b-0',
+        active && 'bg-show-wash',
+      )}
+    >
+      <span className="code w-20 shrink-0 text-xs text-show-charcoal">Match {match.matchNumber}</span>
+
+      {match.status === 'bye' ? (
+        <span className="min-w-0 flex-1 text-sm text-show-charcoal">
+          {winner ? (
+            <>
+              <span className="pedigree text-show-ink">{winner.pedigreeName}</span> has a bye and goes straight
+              through
+            </>
+          ) : (
+            'Empty match, no dog advances'
+          )}
+        </span>
+      ) : match.status === 'decided' ? (
+        <span className="min-w-0 flex-1 text-sm text-show-charcoal">
+          <span className="pedigree font-medium text-show-ink">{winner?.pedigreeName}</span> beat{' '}
+          <span className="pedigree">{loser?.pedigreeName}</span>{' '}
+          <span className="code text-xs text-show-ink">{tallyText(match)}</span>
+        </span>
+      ) : (
+        <span className="min-w-0 flex-1 text-sm text-show-ink">
+          <span className={a ? 'pedigree' : 'text-show-charcoal'}>
+            {a?.pedigreeName ?? waitingLabel(bracket, match, 'A')}
+          </span>
+          <span className="mx-2 text-xs text-show-charcoal">v</span>
+          <span className={b ? 'pedigree' : 'text-show-charcoal'}>
+            {b?.pedigreeName ?? waitingLabel(bracket, match, 'B')}
+          </span>
+        </span>
+      )}
+
+      {active && <span className="shrink-0 text-xs font-semibold text-show-red">On the card above</span>}
+      {!active && !readOnly && match.status === 'pending' && isPlayable(match) && (
+        <button type="button" onClick={onJudge} className="shrink-0 text-xs text-show-charcoal underline hover:text-show-ink">
+          Judge this one now
+        </button>
+      )}
+      {!active && !readOnly && match.status === 'decided' && (
+        <button type="button" onClick={onCorrect} className="shrink-0 text-xs text-show-charcoal underline hover:text-show-ink">
+          Correct
+        </button>
+      )}
+    </li>
+  );
+}
+
+export function MatchesStep({ state, code, actions, judges, goTo, openCategory }: StepProps) {
   const category = categoryInfo(code);
   const cat = state.categories[code];
   const bracket = cat.bracket;
   const [openOverride, setOpenOverride] = useState<Record<number, boolean>>({});
+  // The match picked by hand to judge out of order, and the decided match being corrected.
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const [correctingId, setCorrectingId] = useState<string | null>(null);
+  const [backupAt, setBackupAt] = useState<string | null>(lastBackupAt);
+  const [autoBackupNote, setAutoBackupNote] = useState<string | null>(null);
+  const [view, setView] = useState<'bracket' | 'list'>('bracket');
 
   if (!bracket || !cat.locked) {
     return (
@@ -40,6 +134,63 @@ export function MatchesStep({ state, code, actions, judges, goTo }: StepProps) {
   const four = finalFour(bracket);
   const last = lastDecidedMatch(bracket);
   const readOnly = cat.complete;
+  const winner = bracketWinner(bracket);
+  const matches = allMatches(bracket);
+
+  const isOpen = (m: DrawMatch) => m.status === 'pending' && isPlayable(m);
+  const correcting = readOnly ? null : (matches.find((m) => m.id === correctingId && m.status === 'decided') ?? null);
+  const picked = matches.find((m) => m.id === pickedId && isOpen(m)) ?? null;
+  // Next up: the hand-picked match, otherwise the first open match in running order.
+  const next = readOnly ? null : (picked ?? matches.find(isOpen) ?? null);
+  const onCard = correcting ?? next;
+
+  const roundOf = (m: DrawMatch) => bracket.rounds[m.roundIndex];
+  const leftInRound = next ? roundOf(next).filter((m) => m.status === 'pending').length : 0;
+
+  // The schedule runs every category to its final 4 before any semi-final.
+  const laterCategory =
+    four.length === 4 && !winner
+      ? CATEGORIES.slice(CATEGORIES.findIndex((c) => c.code === code) + 1).find((c) => {
+          const other = state.categories[c.code].bracket;
+          return !other || !finalFourReached(other);
+        })
+      : undefined;
+
+  const backup = (snapshot = state) => {
+    const at = downloadBackup(snapshot);
+    setBackupAt(at);
+    return at;
+  };
+
+  const record = (match: DrawMatch) => {
+    let after: Bracket | null = null;
+    try {
+      after = recordWinner(bracket, match.id);
+    } catch {
+      // Refused: the update below reports the reason on the page.
+    }
+    actions.updateBracket(code, (b) => recordWinner(b, match.id));
+    setPickedId(null);
+    setAutoBackupNote(null);
+    if (!after) return;
+    // A finished round is the natural moment for a backup, so take it without being asked.
+    if (after.rounds[match.roundIndex].every((m) => m.status !== 'pending')) {
+      const snapshot = {
+        ...state,
+        updatedAt: new Date().toISOString(),
+        categories: {
+          ...state.categories,
+          [code]: { ...cat, bracket: after, winnerId: bracketWinner(after)?.id ?? null },
+        },
+      };
+      try {
+        backup(snapshot);
+        setAutoBackupNote(`${match.roundLabel} finished. A backup file was saved to this laptop's Downloads folder.`);
+      } catch {
+        setAutoBackupNote(`${match.roundLabel} finished. The automatic backup did not save, so press Save backup now.`);
+      }
+    }
+  };
 
   // Running order: the round being judged now, then the rounds still to
   // come, then the rounds already finished.
@@ -53,29 +204,47 @@ export function MatchesStep({ state, code, actions, judges, goTo }: StepProps) {
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-px border border-show-rule bg-show-rule sm:grid-cols-2">
-        <div className="bg-white p-5">
-          <p className="label">Progress</p>
-          <p className="code mt-2 text-2xl font-semibold text-show-ink">
-            {done.decided} / {done.total}
-          </p>
-          <p className="mt-1 text-xs text-show-charcoal">
+      <div className="sticky top-0 z-10 border border-show-rule bg-white shadow-sm">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-5 py-2">
+          <p className="mr-auto text-sm text-show-ink">
+            <span className="code text-lg font-semibold">
+              {done.decided} / {done.total}
+            </span>{' '}
             matches decided
-            {current >= 0 && <> · now judging {bracket.rounds[current][0].roundLabel}</>}
-            {current === -1 && ' · all matches decided'}
+            {next && (
+              <span className="text-show-charcoal">
+                {' '}
+                · {next.roundLabel}, {leftInRound} left in this round
+              </span>
+            )}
+            {current === -1 && <span className="text-show-charcoal"> · all matches decided</span>}
           </p>
+          <span className="text-xs text-show-charcoal">
+            {backupAt ? `Last backup ${clock(backupAt)}` : 'No backup saved yet'}
+          </span>
+          <Button variant="quiet" onClick={() => backup()}>
+            <Download className="h-4 w-4" /> Save backup
+          </Button>
+          {!readOnly && last && (
+            <ConfirmButton
+              variant="quiet"
+              label="Undo last result"
+              message={`Undo match ${last.matchNumber} (${last.roundLabel}), won by ${dogById(bracket, last.winnerId)?.pedigreeName ?? 'unknown'}? The paddles stay ticked so you can fix them and record it again.`}
+              confirmLabel="Undo it"
+              onConfirm={() => {
+                setPickedId(last.id);
+                setCorrectingId(null);
+                actions.updateBracket(code, (b) => undoResult(b, last.id));
+              }}
+            />
+          )}
         </div>
-        <div className="bg-white p-5">
-          <p className="label">Paddles</p>
-          <p className="mt-2 text-sm text-show-ink">
-            Red paddle = the first-listed dog. White paddle = the second-listed dog.
-          </p>
-          <p className="mt-1 text-xs text-show-charcoal">
-            Tap each judge's paddle, then Record winner. Two of the three judges must agree. Tap a paddle
-            again to clear it.
-          </p>
+        <div className="h-1 bg-show-rule" aria-hidden="true">
+          <div className="h-1 bg-show-red transition-all" style={{ width: `${done.total ? (done.decided / done.total) * 100 : 0}%` }} />
         </div>
       </div>
+
+      {autoBackupNote && <Notice tone="ok">{autoBackupNote}</Notice>}
 
       {four.length === 4 && (
         <Panel title={`${category.short} final 4`}>
@@ -86,36 +255,122 @@ export function MatchesStep({ state, code, actions, judges, goTo }: StepProps) {
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-xs text-show-charcoal">
-            The final 4 is set, so the next category in the running order can start.
-          </p>
+          {laterCategory && (
+            <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-show-rule pt-4">
+              <p className="mr-auto text-sm text-show-ink">
+                The {category.short} final 4 is set. The running order moves to {laterCategory.short} now. Come
+                back here for the semi-finals and the final.
+              </p>
+              <Button variant="primary" onClick={() => openCategory(laterCategory.code)}>
+                Go to {laterCategory.short}
+              </Button>
+            </div>
+          )}
         </Panel>
       )}
 
-      {readOnly ? (
+      {readOnly && (
         <Notice tone="ok">
           {category.short} is marked complete, so results are closed. Reopen the category on the Results step
           to change anything.
         </Notice>
-      ) : (
-        last && (
-          <div className="flex flex-wrap items-start gap-3">
-            <ConfirmButton
-              label="Undo last result"
-              message={`Undo match ${last.matchNumber} (${last.roundLabel}), won by ${dogById(bracket, last.winnerId)?.pedigreeName ?? 'unknown'}? The paddles stay ticked so you can fix them and record it again.`}
-              confirmLabel="Undo it"
-              onConfirm={() => actions.updateBracket(code, (b) => undoResult(b, last.id))}
-            />
-          </div>
-        )
       )}
 
-      {order.map((r) => {
+      {!readOnly && winner && !correcting && (
+        <Panel title={`${category.short} winner`}>
+          <p className="pedigree text-xl text-show-ink">{winner.pedigreeName}</p>
+          <p className="mt-1 text-xs text-show-charcoal">{winner.breed}</p>
+          <Button variant="primary" className="mt-4" onClick={() => goTo('results')}>
+            Go to results to confirm the winner
+          </Button>
+        </Panel>
+      )}
+
+      {onCard && (
+        <section aria-label={correcting ? 'Result being corrected' : 'Match to judge now'}>
+          <MatchCard
+            // A fresh card for each match, and for each switch between judging and correcting.
+            key={`${onCard.id}-${correcting ? 'correct' : 'judge'}`}
+            bracket={bracket}
+            match={onCard}
+            judges={judges}
+            readOnly={readOnly}
+            initialCorrecting={correcting !== null}
+            heading={correcting ? 'Correcting' : picked ? 'Judging now, picked by you' : 'Judging now'}
+            onVote={(judgeIndex, dogId) => actions.updateBracket(code, (b) => setVote(b, onCard.id, judgeIndex, dogId))}
+            onRecord={() => record(onCard)}
+            onCorrect={(votes) => actions.updateBracket(code, (b) => correctResult(b, onCard.id, votes))}
+            onClose={() => setCorrectingId(null)}
+          />
+          {picked && !correcting && (
+            <button
+              type="button"
+              className="mt-2 text-xs text-show-charcoal underline hover:text-show-ink"
+              onClick={() => setPickedId(null)}
+            >
+              Go back to the next match in running order
+            </button>
+          )}
+        </section>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="label mr-2">All matches</span>
+        {(
+          [
+            ['bracket', 'Bracket'],
+            ['list', 'List by round'],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={view === key}
+            onClick={() => setView(key)}
+            className={cn(
+              'border px-4 py-2 text-sm transition-colors',
+              view === key
+                ? 'border-show-ink bg-show-ink text-white'
+                : 'border-show-rule bg-white text-show-charcoal hover:text-show-ink',
+            )}
+          >
+            {label}
+          </button>
+        ))}
+        {!readOnly && view === 'bracket' && (
+          <span className="text-xs text-show-charcoal">Tap a match to judge it or to correct its result.</span>
+        )}
+      </div>
+
+      {view === 'bracket' && (
+        <BracketView
+          bracket={bracket}
+          activeId={onCard?.id ?? null}
+          onPick={
+            readOnly
+              ? undefined
+              : (match) => {
+                  if (match.status === 'decided') {
+                    setCorrectingId(match.id);
+                  } else {
+                    setCorrectingId(null);
+                    setPickedId(match.id);
+                  }
+                  window.scrollTo({ top: 0 });
+                }
+          }
+        />
+      )}
+
+      {view === 'list' && order.map((r) => {
         const round = bracket.rounds[r];
         const real = round.filter((m) => m.status !== 'bye');
+        const byes = round.filter((m) => m.status === 'bye' && m.winnerId !== null);
         const decided = real.filter((m) => m.status === 'decided').length;
         const isCurrent = r === current;
-        const open = openOverride[r] ?? (current === -1 || r >= current);
+        const open = openOverride[r] ?? isCurrent;
+        const toJudge = real.filter((m) => m.status === 'pending');
+        const finished = real.filter((m) => m.status === 'decided');
         return (
           <section key={r}>
             <button
@@ -131,36 +386,73 @@ export function MatchesStep({ state, code, actions, judges, goTo }: StepProps) {
               )}
               <span className="code ml-auto text-xs text-show-charcoal">
                 {decided} of {real.length} decided
-                {round.length - real.length > 0 && ` · ${round.length - real.length} byes`}
+                {byes.length > 0 && ` · ${byes.length} ${byes.length === 1 ? 'bye' : 'byes'}`}
               </span>
             </button>
             {open && (
-              <div className="mt-3 grid gap-3 lg:grid-cols-2">
-                {round.map((match) => (
-                  <MatchCard
-                    key={match.id}
-                    bracket={bracket}
-                    match={match}
-                    judges={judges}
-                    readOnly={readOnly}
-                    onVote={(judgeIndex, dogId) =>
-                      actions.updateBracket(code, (b) => setVote(b, match.id, judgeIndex, dogId))
-                    }
-                    onRecord={() => actions.updateBracket(code, (b) => recordWinner(b, match.id))}
-                    onCorrect={(votes) => actions.updateBracket(code, (b) => correctResult(b, match.id, votes))}
-                  />
-                ))}
+              <div className="border border-t-0 border-show-rule bg-white">
+                {toJudge.length > 0 && (
+                  <>
+                    <p className="label border-b border-show-rule px-4 py-2">Still to judge</p>
+                    <ul>
+                      {toJudge.map((match) => (
+                        <MatchRow
+                          key={match.id}
+                          bracket={bracket}
+                          match={match}
+                          active={onCard?.id === match.id}
+                          readOnly={readOnly}
+                          onJudge={() => {
+                            setCorrectingId(null);
+                            setPickedId(match.id);
+                            window.scrollTo({ top: 0 });
+                          }}
+                          onCorrect={() => {}}
+                        />
+                      ))}
+                    </ul>
+                  </>
+                )}
+                {finished.length > 0 && (
+                  <>
+                    <p className={cn('label border-b border-show-rule px-4 py-2', toJudge.length > 0 && 'border-t')}>
+                      Decided
+                    </p>
+                    <ul>
+                      {finished.map((match) => (
+                        <MatchRow
+                          key={match.id}
+                          bracket={bracket}
+                          match={match}
+                          active={onCard?.id === match.id}
+                          readOnly={readOnly}
+                          onJudge={() => {}}
+                          onCorrect={() => {
+                            setCorrectingId(match.id);
+                            window.scrollTo({ top: 0 });
+                          }}
+                        />
+                      ))}
+                    </ul>
+                  </>
+                )}
+                {byes.length > 0 && (
+                  <details className={cn((toJudge.length > 0 || finished.length > 0) && 'border-t border-show-rule')}>
+                    <summary className="label cursor-pointer px-4 py-2">
+                      {byes.length} {byes.length === 1 ? 'dog has' : 'dogs have'} a bye, nothing to judge
+                    </summary>
+                    <ul className="border-t border-show-rule">
+                      {byes.map((match) => (
+                        <MatchRow key={match.id} bracket={bracket} match={match} active={false} readOnly onJudge={() => {}} onCorrect={() => {}} />
+                      ))}
+                    </ul>
+                  </details>
+                )}
               </div>
             )}
           </section>
         );
       })}
-
-      {current === -1 && (
-        <Button variant="primary" onClick={() => goTo('results')}>
-          Go to results
-        </Button>
-      )}
     </div>
   );
 }

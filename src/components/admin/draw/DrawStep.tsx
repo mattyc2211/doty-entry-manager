@@ -16,6 +16,7 @@ import {
   type SlotSide,
 } from '@/lib/draw';
 import { cn } from '@/lib/utils';
+import { BracketView } from './BracketView';
 import { Button, ConfirmButton, DogName, Notice, Panel } from './ui';
 import { plural } from './format';
 import type { StepProps } from './types';
@@ -263,6 +264,11 @@ export function DrawStep({ state, code, actions, goTo }: StepProps) {
             </div>
           ))}
         </div>
+      </div>
+
+      <div>
+        <p className="label mb-3">The full bracket</p>
+        <BracketView key={bracket.drawnAt} bracket={bracket} />
       </div>
 
       <details className="border border-show-rule bg-white p-5">

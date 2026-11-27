@@ -24,7 +24,7 @@ export function CheckInStep({
 
   const [search, setSearch] = useState('');
   const [form, setForm] = useState(EMPTY_FORM);
-  const [acknowledged, setAcknowledged] = useState(false);
+  const [onlyMissing, setOnlyMissing] = useState(false);
 
   const present = dogs.filter((dog) => checked.has(dog.id));
   const absent = entered.filter((dog) => !checked.has(dog.id));
@@ -32,16 +32,41 @@ export function CheckInStep({
   const editable = !cat.checkInConfirmed;
 
   const q = search.trim().toLowerCase();
-  const visible = q
-    ? dogs.filter((dog) =>
+  const visible = dogs
+    .filter((dog) => !onlyMissing || !checked.has(dog.id))
+    .filter(
+      (dog) =>
+        !q ||
         [dog.pedigreeName, dog.breed, dog.dogsNzRegistration, dog.exhibitorName].some((text) =>
           text.toLowerCase().includes(q),
         ),
-      )
-    : dogs;
+    );
+  const missingCount = dogs.length - present.length;
+
+  const confirm = () => {
+    actions.updateCategory(code, (c) => ({ ...c, checkInConfirmed: true }));
+    goTo('draw');
+  };
+
+  // The one confirm control, used in the counter bar and again under the list.
+  const confirmControl =
+    present.length < 2 ? (
+      <span className="text-sm text-show-charcoal">Tick at least 2 dogs to run a draw.</span>
+    ) : difference === 0 ? (
+      <Button variant="primary" onClick={confirm}>
+        Confirm {plural(present.length, 'dog', 'dogs')} for {category.short}
+      </Button>
+    ) : (
+      <ConfirmButton
+        variant="primary"
+        label={`Confirm ${plural(present.length, 'dog', 'dogs')} for ${category.short}`}
+        message={`${plural(present.length, 'dog is', 'dogs are')} ticked for ${category.short}. The committee expected ${category.expected}. Is ${present.length} the right number?`}
+        confirmLabel={`Yes, ${present.length} is correct`}
+        onConfirm={confirm}
+      />
+    );
 
   const setChecked = (ids: string[]) => {
-    setAcknowledged(false);
     actions.updateCategory(code, (c) => ({ ...c, checkedIds: ids }));
   };
 
@@ -59,7 +84,6 @@ export function CheckInStep({
       exhibitorName: form.exhibitorName.trim(),
       manual: true,
     };
-    setAcknowledged(false);
     actions.updateCategory(code, (c) => ({
       ...c,
       manualDogs: [...c.manualDogs, dog],
@@ -69,7 +93,6 @@ export function CheckInStep({
   };
 
   const removeManual = (id: string) => {
-    setAcknowledged(false);
     actions.updateCategory(code, (c) => ({
       ...c,
       manualDogs: c.manualDogs.filter((dog) => dog.id !== id),
@@ -101,55 +124,87 @@ export function CheckInStep({
         </Notice>
       )}
 
-      <div className="flex flex-wrap items-center gap-4 border border-show-rule bg-white p-5">
-        <p className="mr-auto text-base font-medium text-show-ink">
-          Checked <span className="code">{present.length}</span> of{' '}
-          <span className="code">{category.expected}</span> expected
-        </p>
-        {editable && (
-          <>
-            <Button variant="quiet" onClick={() => setChecked(dogs.map((dog) => dog.id))}>
-              Check all
+      <div className="sticky top-0 z-10 border border-show-rule bg-white shadow-sm">
+        <div className="flex flex-wrap items-center gap-3 px-5 py-3">
+          <p className="mr-auto text-base font-medium text-show-ink">
+            {editable ? 'Checked in' : 'Check-in confirmed:'} <span className="code">{present.length}</span> of{' '}
+            <span className="code">{category.expected}</span> expected
+          </p>
+          {editable ? (
+            <>
+              <Button variant="quiet" onClick={() => setChecked(dogs.map((dog) => dog.id))}>
+                Check all
+              </Button>
+              <Button variant="quiet" onClick={() => setChecked([])}>
+                Clear all
+              </Button>
+              {confirmControl}
+            </>
+          ) : (
+            <Button variant="primary" onClick={() => goTo('draw')}>
+              Go to the draw
             </Button>
-            <Button variant="quiet" onClick={() => setChecked([])}>
-              Clear all
-            </Button>
-          </>
-        )}
+          )}
+        </div>
+        <div className="h-1 bg-show-rule" aria-hidden="true">
+          <div
+            className="h-1 bg-show-red transition-all"
+            style={{ width: `${Math.min(100, (present.length / Math.max(1, category.expected)) * 100)}%` }}
+          />
+        </div>
       </div>
 
-      {difference !== 0 && (
-        <Notice tone="warn">
-          <p className="font-medium">
-            {difference < 0
-              ? `${Math.abs(difference)} fewer than the expected ${category.expected}.`
-              : `${difference} more than the expected ${category.expected}.`}
-          </p>
-          {absent.length > 0 && absent.length <= 15 && (
-            <p className="mt-1">Not checked in: {absent.map((dog) => dog.pedigreeName).join('; ')}.</p>
-          )}
-          {absent.length > 15 && <p className="mt-1">{absent.length} entered dogs are not checked in yet.</p>}
-          {cat.manualDogs.length > 0 && (
-            <p className="mt-1">Added on the night: {cat.manualDogs.map((dog) => dog.pedigreeName).join('; ')}.</p>
-          )}
+      {editable && present.length > 0 && absent.length > 0 && absent.length <= 15 && (
+        <Notice>
+          Not checked in yet ({absent.length}): {absent.map((dog) => dog.pedigreeName).join('; ')}.
         </Notice>
       )}
+      {cat.manualDogs.length > 0 && (
+        <Notice>Added on the night: {cat.manualDogs.map((dog) => dog.pedigreeName).join('; ')}.</Notice>
+      )}
 
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-show-charcoal" />
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Find a dog, breed, registration or exhibitor"
-          aria-label="Find a dog"
-          className="h-11 w-full border border-show-rule bg-white pl-9 pr-3 text-sm"
-        />
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-show-charcoal" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Find a dog, breed, registration or exhibitor"
+            aria-label="Find a dog"
+            className="h-11 w-full border border-show-rule bg-white pl-9 pr-3 text-sm"
+          />
+        </div>
+        {(
+          [
+            [false, `All (${dogs.length})`],
+            [true, `Not checked in (${missingCount})`],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={label}
+            type="button"
+            aria-pressed={onlyMissing === value}
+            onClick={() => setOnlyMissing(value)}
+            className={cn(
+              'h-11 border px-4 text-sm transition-colors',
+              onlyMissing === value
+                ? 'border-show-ink bg-show-ink text-white'
+                : 'border-show-rule bg-white text-show-charcoal hover:text-show-ink',
+            )}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
       <div className="border border-show-rule bg-white">
         {visible.length === 0 && (
           <p className="p-6 text-sm text-show-charcoal">
-            {dogs.length === 0 ? 'No dogs in this category yet.' : 'Nothing matches that.'}
+            {dogs.length === 0
+              ? 'No dogs in this category yet.'
+              : onlyMissing && !q
+                ? 'Every dog on the list is checked in.'
+                : 'Nothing matches that.'}
           </p>
         )}
         {visible.map((dog) => (
@@ -222,33 +277,7 @@ export function CheckInStep({
 
       <Panel title="Confirm check-in">
         {editable ? (
-          <div className="space-y-3">
-            {difference !== 0 && (
-              <label className="flex items-start gap-3 text-sm text-show-ink">
-                <input
-                  type="checkbox"
-                  checked={acknowledged}
-                  onChange={(e) => setAcknowledged(e.target.checked)}
-                  className="mt-0.5 h-5 w-5 shrink-0"
-                />
-                {present.length} dogs are present for {category.short} and that is correct, even though the
-                expected count was {category.expected}.
-              </label>
-            )}
-            {present.length < 2 && (
-              <p className="text-sm text-show-charcoal">A draw needs at least 2 dogs checked in.</p>
-            )}
-            <Button
-              variant="primary"
-              disabled={present.length < 2 || (difference !== 0 && !acknowledged)}
-              onClick={() => {
-                actions.updateCategory(code, (c) => ({ ...c, checkInConfirmed: true }));
-                goTo('draw');
-              }}
-            >
-              Confirm {plural(present.length, 'dog', 'dogs')} for {category.short}
-            </Button>
-          </div>
+          <div className="flex flex-wrap items-start gap-3">{confirmControl}</div>
         ) : (
           <div className="space-y-3">
             <p className="text-sm text-show-ink">
