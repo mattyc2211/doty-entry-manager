@@ -6,9 +6,9 @@ import {
   categoryInfo,
   checkedInDogs,
   dogById,
-  matchCount,
+  judgedMatchCount,
   redrawMatchPair,
-  roundLabels,
+  judgedRoundLabels,
   swapSlots,
   type Bracket,
   type DrawMatch,
@@ -53,7 +53,7 @@ export function DrawStep({ state, code, actions, goTo }: StepProps) {
   const n = dogs.length;
   const sizeLine =
     n >= 2
-      ? `${plural(n, 'dog', 'dogs')}: bracket of ${bracketSize(n)} with ${plural(byeCount(n), 'bye', 'byes')}, ${plural(matchCount(n), 'match', 'matches')} to judge. Rounds: ${roundLabels(bracketSize(n)).join(', ')}.`
+      ? `${plural(n, 'dog', 'dogs')}: bracket of ${bracketSize(n)} with ${plural(byeCount(n), 'bye', 'byes')}, ${plural(judgedMatchCount(n), 'match', 'matches')} to judge. Rounds: ${judgedRoundLabels(bracketSize(n)).join(', ')}.`
       : 'A draw needs at least 2 dogs checked in.';
 
   const runDraw = () => {

@@ -9,9 +9,11 @@ import {
   CATEGORIES,
   EXPECTED_TOTAL,
   SHOW_YEAR,
-  allMatches,
+  judgedMatchCount,
+  judgedMatches,
+  judgedProgress,
+  judgedRoundLabels,
   bracketSize,
-  bracketWinner,
   buildBracketFromSeeds,
   byeCount,
   categoryDogs,
@@ -19,10 +21,6 @@ import {
   feederMatch,
   finalFour,
   finalists,
-  matchCount,
-  progress,
-  roundLabels,
-  runnerUp,
   tallyText,
 } from './draw.ts';
 import type { Bracket, DrawCategory, DrawMatch, DrawState, SeededDog } from './draw.ts';
@@ -140,7 +138,7 @@ function bracketSheet(state: DrawState, category: DrawCategory, judges: readonly
     [`${category.title} bracket`],
     [
       isTemplate
-        ? `Blank template for ${category.expected} dogs: bracket of ${bracket.size}, ${bracket.byes} ${bracket.byes === 1 ? 'bye' : 'byes'}, ${matchCount(category.expected)} matches. Replace each seed number with the dog that drew it.`
+        ? `Blank template for ${category.expected} dogs: bracket of ${bracket.size}, ${bracket.byes} ${bracket.byes === 1 ? 'bye' : 'byes'}, ${judgedMatchCount(category.expected)} matches. Replace each seed number with the dog that drew it.`
         : `${bracket.dogCount} dogs: bracket of ${bracket.size}, ${bracket.byes} ${bracket.byes === 1 ? 'bye' : 'byes'}. Drawn ${bracket.drawnAt}. Shuffle seed ${bracket.shuffleSeed}. ${cat.locked ? 'Draw locked.' : 'Draw not locked yet.'}`,
     ],
     ['Red paddle = dog A (first listed). White paddle = dog B (second listed).'],
@@ -158,7 +156,7 @@ function bracketSheet(state: DrawState, category: DrawCategory, judges: readonly
     ],
   ];
 
-  for (const match of allMatches(bracket)) {
+  for (const match of judgedMatches(bracket)) {
     rows.push([
       match.matchNumber,
       match.roundLabel,
@@ -183,23 +181,21 @@ function bracketSheet(state: DrawState, category: DrawCategory, judges: readonly
 function resultsSheet(state: DrawState, judges: readonly string[]): Sheet {
   const rows: Cell[][] = [
     [`DOTY ${SHOW_YEAR} draw results`],
-    ['Winners are announced at the completion of Dog judging.'],
+    ['Each category stops at its final 4. There are no semi-finals and no final.'],
     [],
-    ['Category', 'Winner', 'Runner-up', 'Final 4 (semi-finalists)', 'Matches decided', 'Marked complete'],
+    ['Category', 'Final 4', 'Matches decided', 'Marked complete'],
   ];
 
   for (const category of CATEGORIES) {
     const cat = state.categories[category.code];
     const bracket = cat.bracket;
     if (!bracket) {
-      rows.push([category.title, '', '', '', '', '']);
+      rows.push([category.title, '', '', '']);
       continue;
     }
-    const done = progress(bracket);
+    const done = judgedProgress(bracket);
     rows.push([
       category.title,
-      dogLabel(bracketWinner(bracket)),
-      dogLabel(runnerUp(bracket)),
       finalFour(bracket).map(dogLabel).join('; '),
       `${done.decided} of ${done.total}`,
       cat.complete ? 'Yes' : 'No',
@@ -235,7 +231,7 @@ function resultsRows(state: DrawState): Cell[][] {
   for (const category of CATEGORIES) {
     const bracket = state.categories[category.code].bracket;
     if (!bracket) continue;
-    for (const match of allMatches(bracket)) {
+    for (const match of judgedMatches(bracket)) {
       rows.push([
         category.title,
         match.roundLabel,
@@ -264,12 +260,12 @@ function instructionsSheet(state: DrawState, options: ExportOptions): Sheet {
     'RUNNING ORDER',
     'Puppy first, then Neuter, then Show Dog.',
     'Run one category at a time through to its final 4, then start the next category.',
-    'Winners of each category are announced at the completion of Dog judging.',
+    'Every category stops at its final 4. There are no semi-finals and no final.',
     '',
     'EXPECTED DOGS (committee, 9 Nov 2026)',
     ...CATEGORIES.map(
       (c) =>
-        `${c.title}: ${c.expected} dogs, bracket of ${bracketSize(c.expected)}, ${byeCount(c.expected)} ${byeCount(c.expected) === 1 ? 'bye' : 'byes'}, ${matchCount(c.expected)} matches. Rounds: ${roundLabels(bracketSize(c.expected)).join(', ')}.`,
+        `${c.title}: ${c.expected} dogs, bracket of ${bracketSize(c.expected)}, ${byeCount(c.expected)} ${byeCount(c.expected) === 1 ? 'bye' : 'byes'}, ${judgedMatchCount(c.expected)} matches. Rounds: ${judgedRoundLabels(bracketSize(c.expected)).join(', ')}.`,
     ),
     `Total: ${EXPECTED_TOTAL} dogs across the three categories. A dog entered in two categories counts in both.`,
     '',
@@ -284,7 +280,7 @@ function instructionsSheet(state: DrawState, options: ExportOptions): Sheet {
     '3. Bracket: on the bracket sheet replace "Seed 7" with the dog that drew 7, and so on. Rows marked BYE need no match: that dog goes straight to the next round.',
     '4. If fewer dogs are present than expected, the highest seed numbers are unused. A match against an unused seed number becomes a bye. The bracket size only changes if the number present drops to half the bracket or below, or rises above the bracket size.',
     '5. Matches: for each match record each judge\'s paddle (Red or White) and write the winner. Copy the winner into the "Winner of match N" cell in the next round.',
-    '6. Results: the final 4 are the four dogs in the Semi-final rows. The winner of the Final row wins the category. Fill in the Results sheet.',
+    '6. Results: the final 4 are the four quarter-final winners. Judging stops there. Fill in the Results sheet.',
     '',
     'WHERE THE APP KEEPS RESULTS',
     'In the browser on the machine running the draw, under the localStorage key doty-draw-2026. Nothing is written to the database.',
@@ -297,7 +293,7 @@ function instructionsSheet(state: DrawState, options: ExportOptions): Sheet {
   const status = CATEGORIES.map((c) => {
     const cat = state.categories[c.code];
     if (!cat.bracket) return `${c.short}: no draw run in the app yet. The bracket sheet is a blank template.`;
-    const done = progress(cat.bracket);
+    const done = judgedProgress(cat.bracket);
     return `${c.short}: ${cat.bracket.dogCount} dogs drawn, ${done.decided} of ${done.total} matches decided${cat.complete ? ', complete' : ''}.`;
   });
   lines.push('', 'STATE WHEN THIS FILE WAS MADE', ...status);

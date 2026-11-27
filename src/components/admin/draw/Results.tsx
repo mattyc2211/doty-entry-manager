@@ -2,14 +2,12 @@ import { useRef, useState } from 'react';
 import { Download, Printer, Upload } from 'lucide-react';
 import {
   CATEGORIES,
-  bracketWinner,
   categoryInfo,
   dogById,
+  drawFinished,
   finalFour,
-  finalMatch,
-  finalists,
-  progress,
-  runnerUp,
+  judgedProgress,
+  judgedRounds,
   tallyText,
   type CategoryCode,
   type DrawMatch,
@@ -50,11 +48,8 @@ export function CategoryResults({ state, code }: { state: DrawState; code: Categ
     );
   }
 
-  const winner = bracketWinner(bracket);
-  const second = runnerUp(bracket);
   const four = finalFour(bracket);
-  const two = finalists(bracket);
-  const done = progress(bracket);
+  const done = judgedProgress(bracket);
 
   return (
     <section className="border border-show-rule bg-white p-5">
@@ -64,48 +59,19 @@ export function CategoryResults({ state, code }: { state: DrawState; code: Categ
         {done.decided} of {done.total} matches decided · {cat.complete ? 'marked complete' : 'in progress'}
       </p>
 
-      <div className="mt-4 grid gap-5 sm:grid-cols-3">
-        <div>
-          <p className="label">Winner</p>
-          {winner ? (
-            <DogName dog={winner} className="mt-2" />
-          ) : (
-            <p className="mt-2 text-sm text-show-charcoal">Not decided yet</p>
-          )}
-          {second && (
-            <p className="mt-2 text-xs text-show-charcoal">
-              Runner-up: <span className="pedigree">{second.pedigreeName}</span>
-            </p>
-          )}
-        </div>
-        <div>
-          <p className="label">Finalists</p>
-          {two.length > 0 ? (
-            <ul className="mt-2 space-y-2">
-              {two.map((dog) => (
-                <li key={dog.id}>
-                  <DogName dog={dog} />
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-2 text-sm text-show-charcoal">Not reached yet</p>
-          )}
-        </div>
-        <div>
-          <p className="label">Final 4 (semi-finalists)</p>
-          {four.length === 4 ? (
-            <ul className="mt-2 space-y-2">
-              {four.map((dog) => (
-                <li key={dog.id}>
-                  <DogName dog={dog} />
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-2 text-sm text-show-charcoal">Not reached yet</p>
-          )}
-        </div>
+      <div className="mt-4">
+        <p className="label">Final 4</p>
+        {four.length === 4 ? (
+          <ul className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {four.map((dog) => (
+              <li key={dog.id}>
+                <DogName dog={dog} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2 text-sm text-show-charcoal">Not reached yet</p>
+        )}
       </div>
 
       <div className="mt-6 print:hidden">
@@ -113,7 +79,7 @@ export function CategoryResults({ state, code }: { state: DrawState; code: Categ
         <BracketView bracket={bracket} />
       </div>
 
-      {bracket.rounds.map((round) => (
+      {judgedRounds(bracket).map((round) => (
         <div key={round[0].id} className="mt-6 break-inside-avoid">
           <p className="label mb-2">{round[0].roundLabel}</p>
           <table className="w-full border-collapse text-left text-sm">
@@ -164,28 +130,34 @@ export function CategoryResults({ state, code }: { state: DrawState; code: Categ
   );
 }
 
-/** One winner per category, for the announcement at the completion of Dog judging. */
+/** The final 4 in each category, which is where the knockout stops. */
 export function WinnersPanel({ state }: { state: DrawState }) {
   return (
     <section className="border border-show-rule bg-white p-5">
-      <p className="label">Winners, for announcement at the completion of Dog judging</p>
+      <p className="label">Final 4 in each category</p>
       <div className="mt-4 grid gap-5 sm:grid-cols-3">
         {CATEGORIES.map((category) => {
           const cat = state.categories[category.code];
-          const winner = cat.bracket ? bracketWinner(cat.bracket) : null;
+          const four = cat.bracket && drawFinished(cat.bracket) ? finalFour(cat.bracket) : [];
           return (
             <div key={category.code}>
               <p className="text-sm font-medium text-show-ink">{category.title}</p>
-              {winner && cat.complete && <DogName dog={winner} className="mt-2" />}
-              {winner && !cat.complete && (
+              {four.length === 4 ? (
                 <>
-                  <DogName dog={winner} className="mt-2" />
-                  <p className="mt-1 text-xs text-show-red">
-                    Provisional. Mark the category complete to confirm.
-                  </p>
+                  <ul className="mt-2 space-y-2">
+                    {four.map((dog) => (
+                      <li key={dog.id}>
+                        <DogName dog={dog} />
+                      </li>
+                    ))}
+                  </ul>
+                  {!cat.complete && (
+                    <p className="mt-2 text-xs text-show-red">Provisional. Mark the category complete to confirm.</p>
+                  )}
                 </>
+              ) : (
+                <p className="mt-2 text-sm text-show-charcoal">Not decided yet</p>
               )}
-              {!winner && <p className="mt-2 text-sm text-show-charcoal">Not decided yet</p>}
             </div>
           );
         })}
@@ -261,7 +233,7 @@ export function ExportBar({ state, judges }: { state: DrawState; judges: readonl
 export function ResultsStep({ state, code, actions, judges, goTo }: StepProps) {
   const category = categoryInfo(code);
   const cat = state.categories[code];
-  const finalDecided = cat.bracket !== null && finalMatch(cat.bracket).status === 'decided';
+  const finalDecided = cat.bracket !== null && drawFinished(cat.bracket);
 
   return (
     <div className="space-y-5">
@@ -271,7 +243,7 @@ export function ResultsStep({ state, code, actions, judges, goTo }: StepProps) {
             <ConfirmButton
               variant="primary"
               label={`Mark ${category.short} complete`}
-              message={`This closes ${category.short} and confirms ${bracketWinner(cat.bracket)?.pedigreeName ?? 'the winner'} as the winner. Results can no longer be corrected unless the category is reopened.`}
+              message={`This closes ${category.short} and confirms its final 4. Results can no longer be corrected unless the category is reopened.`}
               confirmLabel="Mark complete"
               onConfirm={() =>
                 actions.updateCategory(code, (c) => ({
@@ -283,7 +255,7 @@ export function ResultsStep({ state, code, actions, judges, goTo }: StepProps) {
             />
           ) : (
             <p className="text-sm text-show-charcoal">
-              The final has not been decided yet.{' '}
+              The final 4 has not been decided and checked yet.{' '}
               <button type="button" className="underline" onClick={() => goTo('matches')}>
                 Go to the matches
               </button>
@@ -300,7 +272,7 @@ export function ResultsStep({ state, code, actions, judges, goTo }: StepProps) {
           </p>
           <ConfirmButton
             label="Reopen category"
-            message="Reopening lets results be corrected again. The winner goes back to provisional until the category is marked complete again."
+            message="Reopening lets results be corrected again. The final 4 goes back to provisional until the category is marked complete again."
             confirmLabel="Reopen"
             onConfirm={() => actions.updateCategory(code, (c) => ({ ...c, complete: false, completedAt: null }))}
           />
@@ -415,7 +387,7 @@ export function OverallResults({
               {CATEGORIES.map((c) => {
                 const bracket = pendingImport.categories[c.code].bracket;
                 if (!bracket) return `${c.short} no draw`;
-                const done = progress(bracket);
+                const done = judgedProgress(bracket);
                 return `${c.short} ${done.decided} of ${done.total} decided`;
               }).join(', ')}
               .

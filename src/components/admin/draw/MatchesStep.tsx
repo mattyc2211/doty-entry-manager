@@ -3,20 +3,21 @@ import { ChevronDown, Download } from 'lucide-react';
 import {
   CATEGORIES,
   FINAL_EIGHT_REDRAW_CATEGORIES,
-  allMatches,
-  bracketWinner,
+  drawFinished,
   canRedrawFinalEight,
   categoryInfo,
   confirmRound,
   correctResult,
-  currentRoundIndex,
   dogById,
   finalFour,
   finalEightRoundIndex,
   finalFourReached,
   isPlayable,
+  judgedMatches,
+  judgedProgress,
+  judgedRoundCount,
+  judgingRoundIndex,
   lastDecidedMatch,
-  progress,
   recordWalkover,
   recordWinner,
   redrawFinalEight,
@@ -141,14 +142,15 @@ export function MatchesStep({ state, code, actions, judges, goTo, openCategory }
     );
   }
 
-  const done = progress(bracket);
-  const current = currentRoundIndex(bracket);
-  const lastRound = bracket.rounds.length - 1;
+  const done = judgedProgress(bracket);
+  const current = judgingRoundIndex(bracket);
+  const roundTotal = judgedRoundCount(bracket);
+  const lastRound = roundTotal - 1;
   const four = finalFour(bracket);
   const last = lastDecidedMatch(bracket);
   const readOnly = cat.complete;
-  const winner = bracketWinner(bracket);
-  const matches = allMatches(bracket);
+  const finished = drawFinished(bracket);
+  const matches = judgedMatches(bracket);
 
   const isOpen = (m: DrawMatch) => m.status === 'pending' && isPlayable(m);
   const correcting = readOnly ? null : (matches.find((m) => m.id === correctingId && m.status === 'decided') ?? null);
@@ -159,7 +161,9 @@ export function MatchesStep({ state, code, actions, judges, goTo, openCategory }
   const next = readOnly || awaiting !== -1 ? null : (picked ?? matches.find(isOpen) ?? null);
   const onCard = correcting ?? next;
   const toCheck = awaiting !== -1 && !correcting ? bracket.rounds[awaiting].filter((m) => m.status === 'decided') : null;
-  const afterCheckLabel = awaiting !== -1 ? bracket.rounds[awaiting + 1][0].roundLabel : '';
+  // The check on the last judged round is the one that settles the final 4.
+  const lastCheck = awaiting === lastRound;
+  const afterCheckLabel = awaiting !== -1 && !lastCheck ? bracket.rounds[awaiting + 1][0].roundLabel : '';
 
   // Puppy and Show Dog may draw their final 8 again, until a quarter-final is recorded.
   const redrawAllowed =
@@ -170,7 +174,7 @@ export function MatchesStep({ state, code, actions, judges, goTo, openCategory }
 
   // The schedule runs every category to its final 4 before any semi-final.
   const laterCategory =
-    four.length === 4 && !winner
+    finished
       ? CATEGORIES.slice(CATEGORIES.findIndex((c) => c.code === code) + 1).find((c) => {
           const other = state.categories[c.code].bracket;
           return !other || !finalFourReached(other);
@@ -202,7 +206,7 @@ export function MatchesStep({ state, code, actions, judges, goTo, openCategory }
         updatedAt: new Date().toISOString(),
         categories: {
           ...state.categories,
-          [code]: { ...cat, bracket: after, winnerId: bracketWinner(after)?.id ?? null },
+          [code]: { ...cat, bracket: after, winnerId: null },
         },
       };
       try {
@@ -218,10 +222,10 @@ export function MatchesStep({ state, code, actions, judges, goTo, openCategory }
   // come, then the rounds already finished.
   const order =
     current === -1
-      ? bracket.rounds.map((_, r) => lastRound - r)
+      ? Array.from({ length: roundTotal }, (_, r) => lastRound - r)
       : [
-          ...bracket.rounds.map((_, r) => r).filter((r) => r >= current),
-          ...bracket.rounds.map((_, r) => r).filter((r) => r < current),
+          ...Array.from({ length: roundTotal }, (_, r) => r).filter((r) => r >= current),
+          ...Array.from({ length: roundTotal }, (_, r) => r).filter((r) => r < current),
         ];
 
   return (
@@ -314,8 +318,10 @@ export function MatchesStep({ state, code, actions, judges, goTo, openCategory }
               {bracket.rounds[awaiting][0].roundLabel} is finished. Check these results.
             </h3>
             <p className="mt-1 text-sm text-show-charcoal">
-              Read each winner back. Press Correct on any that is wrong. The {afterCheckLabel.toLowerCase()} opens
-              when you confirm.
+              Read each winner back. Press Correct on any that is wrong.{' '}
+              {lastCheck
+                ? `These winners are the ${category.short} final 4. Judging stops here.`
+                : `The ${afterCheckLabel.toLowerCase()} opens when you confirm.`}
             </p>
           </div>
           <ul>
@@ -352,7 +358,7 @@ export function MatchesStep({ state, code, actions, judges, goTo, openCategory }
                 actions.updateBracket(code, (b) => confirmRound(b, awaiting));
               }}
             >
-              These are right. Open the {afterCheckLabel.toLowerCase()}
+              {lastCheck ? 'These are right. Confirm the final 4' : `These are right. Open the ${afterCheckLabel.toLowerCase()}`}
             </Button>
           </div>
         </section>
@@ -370,11 +376,21 @@ export function MatchesStep({ state, code, actions, judges, goTo, openCategory }
           {laterCategory && (
             <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-show-rule pt-4">
               <p className="mr-auto text-sm text-show-ink">
-                The {category.short} final 4 is set. The running order moves to {laterCategory.short} now. Come
-                back here for the semi-finals and the final.
+                The {category.short} final 4 is set and judging for {category.short} stops here. The running
+                order moves to {laterCategory.short} now.
               </p>
               <Button variant="primary" onClick={() => openCategory(laterCategory.code)}>
                 Go to {laterCategory.short}
+              </Button>
+            </div>
+          )}
+          {!readOnly && (
+            <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-show-rule pt-4">
+              <p className="mr-auto text-sm text-show-charcoal">
+                Judging for {category.short} stops at the final 4. There is no semi-final or final.
+              </p>
+              <Button variant={laterCategory ? 'quiet' : 'primary'} onClick={() => goTo('results')}>
+                Go to results to mark {category.short} complete
               </Button>
             </div>
           )}
@@ -386,16 +402,6 @@ export function MatchesStep({ state, code, actions, judges, goTo, openCategory }
           {category.short} is marked complete, so results are closed. Reopen the category on the Results step
           to change anything.
         </Notice>
-      )}
-
-      {!readOnly && winner && !correcting && (
-        <Panel title={`${category.short} winner`}>
-          <p className="pedigree text-xl text-show-ink">{winner.pedigreeName}</p>
-          <p className="mt-1 text-xs text-show-charcoal">{winner.breed}</p>
-          <Button variant="primary" className="mt-4" onClick={() => goTo('results')}>
-            Go to results to confirm the winner
-          </Button>
-        </Panel>
       )}
 
       {onCard && (

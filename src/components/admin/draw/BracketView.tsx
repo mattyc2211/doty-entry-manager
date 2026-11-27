@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Check } from 'lucide-react';
 import {
-  bracketWinner,
-  currentRoundIndex,
   dogById,
+  judgedRounds,
+  judgingRoundIndex,
   isPlayable,
   type Bracket,
   type DrawMatch,
@@ -76,8 +76,8 @@ export function BracketView({
   /** When given, matches that can be judged or corrected are clickable. */
   onPick?: (match: DrawMatch) => void;
 }) {
-  const rounds = bracket.rounds;
-  const current = currentRoundIndex(bracket);
+  const rounds = judgedRounds(bracket);
+  const current = judgingRoundIndex(bracket);
   // Finished rounds are folded away by default so the bracket shrinks as the night goes on.
   const [chosenStart, setChosenStart] = useState<number | null>(null);
   const autoStart = current === -1 ? 0 : current;
@@ -85,7 +85,7 @@ export function BracketView({
 
   const shown = rounds.slice(start);
   const rows = shown[0].length;
-  const winner = bracketWinner(bracket);
+  const lastShown = shown[shown.length - 1];
 
   return (
     <div>
@@ -133,7 +133,7 @@ export function BracketView({
             </p>
           ))}
           <p className="label pb-2" style={{ gridColumn: shown.length + 1, gridRow: 1 }}>
-            Winner
+            Final 4
           </p>
 
           {shown.map((round, c) => {
@@ -196,31 +196,42 @@ export function BracketView({
             });
           })}
 
-          <div
-            className="relative flex items-center"
-            style={{ gridColumn: shown.length + 1, gridRow: `2 / span ${rows}` }}
-          >
-            <span
-              aria-hidden="true"
-              className="absolute border-t border-show-charcoal/50"
-              style={{ left: -GAP, width: GAP, top: '50%' }}
-            />
-            <div className={cn('w-full border-2 px-3 py-2', winner ? 'border-show-red' : 'border-show-rule')}>
-              {winner ? (
-                <>
-                  <p className="pedigree text-sm font-semibold text-show-ink">{winner.pedigreeName}</p>
-                  <p className="text-xs text-show-charcoal">{winner.breed}</p>
-                </>
-              ) : (
-                <p className="text-xs text-show-charcoal">Not decided yet</p>
-              )}
-            </div>
-          </div>
+          {lastShown.map((match, i) => {
+            // One place in the final 4 for the winner of each match in the last judged round.
+            const span = 2 ** (shown.length - 1);
+            const dog = match.status === 'pending' ? null : dogById(bracket, match.winnerId);
+            return (
+              <div
+                key={`four-${match.id}`}
+                className="relative flex items-center"
+                style={{ gridColumn: shown.length + 1, gridRow: `${i * span + 2} / span ${span}` }}
+              >
+                <span
+                  aria-hidden="true"
+                  className="absolute border-t border-show-charcoal/50"
+                  style={{ left: -GAP, width: GAP, top: '50%' }}
+                />
+                <div className={cn('w-full border-2 px-3 py-1.5', dog ? 'border-show-red' : 'border-show-rule')}>
+                  {dog ? (
+                    <>
+                      <p className="pedigree truncate text-sm font-semibold text-show-ink" title={dog.pedigreeName}>
+                        {dog.catalogueNumber !== undefined && <span className="code mr-1">{dog.catalogueNumber}</span>}
+                        {dog.pedigreeName}
+                      </p>
+                      <p className="truncate text-xs text-show-charcoal">{dog.breed}</p>
+                    </>
+                  ) : (
+                    <p className="text-xs text-show-charcoal">Winner of match {match.matchNumber}</p>
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
       <p className="mt-2 text-xs text-show-charcoal print:hidden">
         Red square = red paddle (first listed). White square = white paddle (second listed). The number is how
-        many judges picked that dog. Scroll sideways to follow the bracket to the winner.
+        many judges picked that dog. Scroll sideways to follow the bracket to the final 4. Judging stops there.
         {bracket.redraw &&
           ' The final 8 was drawn again, so the quarter-finals are not joined by lines to the round before.'}
       </p>

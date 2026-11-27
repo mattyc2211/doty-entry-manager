@@ -2,7 +2,9 @@
 
 The draw tool lives at `/admin/draw`, behind the organiser login, under the
 **Draw** link in the admin header. It runs the knockout for the three titles on
-the night: check-in, the random draw, paddle results and winners.
+the night: check-in, the random draw, paddle results and the final 4 in each
+category. Every category stops at its final 4. There are no semi-finals and no
+final in the tool.
 
 Show: Saturday 28 November 2026. Judges: Preetham Thukaram, Kim Tosi, John Bryson.
 
@@ -15,7 +17,7 @@ Show: Saturday 28 November 2026. Judges: Preetham Thukaram, Kim Tosi, John Bryso
 3. For each category: **Check-in, Draw, Matches, Results**.
 4. A backup file downloads by itself each time a round finishes. **Save backup**
    on the Matches step takes one at any other time.
-5. Winners are announced at the completion of Dog judging. They are on the
+5. Each category stops at its final 4. The three final 4s are on the
    **Overall** tab.
 
 ## Bracket sizes
@@ -26,14 +28,14 @@ straight to the next round.
 
 | Category | Expected dogs | Bracket | Byes | Matches to judge | Rounds |
 | --- | --- | --- | --- | --- | --- |
-| Puppy of the Year | 48 | 64 | 16 | 47 | Round of 64 (16 matches, 16 byes), Round of 32, Round of 16, Quarter-final, Semi-final, Final |
-| Neuter of the Year | 11 | 16 | 5 | 10 | Round of 16 (3 matches, 5 byes), Quarter-final, Semi-final, Final |
-| Show Dog of the Year | 63 | 64 | 1 | 62 | Round of 64 (31 matches, 1 bye), Round of 32, Round of 16, Quarter-final, Semi-final, Final |
+| Puppy of the Year | 48 | 64 | 16 | 44 | Round of 64 (16 matches, 16 byes), Round of 32, Round of 16, Quarter-final |
+| Neuter of the Year | 11 | 16 | 5 | 7 | Round of 16 (3 matches, 5 byes), Quarter-final |
+| Show Dog of the Year | 63 | 64 | 1 | 59 | Round of 64 (31 matches, 1 bye), Round of 32, Round of 16, Quarter-final |
 
 The expected counts are the committee's from 9 November 2026: 122 dogs across
 the three categories, with a dog in two categories counted in both. The tool
 works the bracket out from the number actually checked in, so 47 puppies gives a
-bracket of 64 with 17 byes. The semi-finalists are the final 4.
+bracket of 64 with 17 byes. The four quarter-final winners are the final 4, and judging stops there.
 
 ## The check-in list and the committee's sheet
 
@@ -101,19 +103,18 @@ The check-in lists are lined up with the committee's DOTY 26 sheet (renumbered
   button. It pairs the same 8 dogs again at random and keeps every earlier
   result. It can be pressed more than once. It goes away as soon as one
   quarter-final has a recorded result. Each re-draw is logged with its seed.
-- When the semi-finals are filled, a **final 4** panel appears with a button to
-  go to the next category.
+- When the quarter-finals are finished and checked, a **final 4** panel appears
+  with a button to go to the next category. Judging for that category stops.
 - When a round finishes, a backup file downloads by itself. See below.
 
 ### 4. Results
 
-- Step **4. Results** shows the winner, finalists, final 4 and every match with
-  its paddle tally.
-- Once the final is decided, press **Mark category complete**. This confirms
-  the winner and closes the category to changes.
-- The **Overall** tab has the winners panel, one winner per category, for the
-  announcement at the completion of Dog judging. A winner shows as provisional
-  until its category is marked complete.
+- Step **4. Results** shows the final 4 and every match with its paddle tally.
+- Once the final 4 is decided and checked, press **Mark category complete**.
+  This confirms the final 4 and closes the category to changes.
+- The **Overall** tab has the reset buttons at the top, then the final 4 of
+  each category. A final 4 shows as provisional until its category is marked
+  complete.
 
 ## Tweaks before the lock
 
@@ -153,7 +154,7 @@ When the last match of a round is recorded, the judging card is replaced by
 **Round complete. Check these results.** It lists every winner in that round
 with a **Correct** link beside each. The next round opens only when **These are
 right** is pressed. A correction that changes a winner brings the check back.
-The final has no check: its winner is confirmed on the Results step.
+The check on the quarter-finals is the last one, and it confirms the final 4.
 
 ## If something goes wrong
 

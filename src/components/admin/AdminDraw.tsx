@@ -7,9 +7,9 @@ import { applyCatalogue } from '@/data/catalogue2026';
 import {
   CATEGORIES,
   EXPECTED_TOTAL,
-  bracketWinner,
+  drawFinished,
   finalFourReached,
-  progress,
+  judgedProgress,
   rosterFromEntries,
   type Bracket,
   type CategoryCode,
@@ -38,7 +38,7 @@ const STEPS: { key: Step; label: string }[] = [
 function stepDone(cat: CategoryState, step: Step): boolean {
   if (step === 'checkin') return cat.checkInConfirmed;
   if (step === 'draw') return cat.locked;
-  if (step === 'matches') return cat.bracket !== null && cat.locked && bracketWinner(cat.bracket) !== null;
+  if (step === 'matches') return cat.bracket !== null && cat.locked && drawFinished(cat.bracket);
   return cat.complete;
 }
 
@@ -48,9 +48,9 @@ function categoryStatus(cat: CategoryState): string {
   if (cat.complete) return 'Complete';
   if (!cat.bracket) return cat.checkInConfirmed ? 'Ready to draw' : 'Check-in';
   if (!cat.locked) return 'Draw not locked';
-  if (bracketWinner(cat.bracket)) return 'Winner decided';
-  const done = progress(cat.bracket);
-  if (finalFourReached(cat.bracket)) return `Final 4 reached · ${done.decided}/${done.total}`;
+  if (drawFinished(cat.bracket)) return 'Final 4 decided';
+  const done = judgedProgress(cat.bracket);
+  if (finalFourReached(cat.bracket)) return 'Final 4 reached · check the results';
   return `Judging · ${done.decided}/${done.total}`;
 }
 
@@ -58,13 +58,13 @@ function categoryStatus(cat: CategoryState): string {
 function suggestedStep(cat: CategoryState): Step {
   if (!cat.checkInConfirmed) return 'checkin';
   if (!cat.bracket || !cat.locked) return 'draw';
-  if (!bracketWinner(cat.bracket)) return 'matches';
+  if (!drawFinished(cat.bracket)) return 'matches';
   return 'results';
 }
 
 /**
  * The category the running order says to work on: the first one that has not
- * reached its final 4, then the first one without a winner.
+ * reached its final 4, then the first one whose final 4 has not been checked.
  */
 function upNow(state: DrawState): CategoryCode | null {
   const beforeFinalFour = CATEGORIES.find((c) => {
@@ -74,7 +74,7 @@ function upNow(state: DrawState): CategoryCode | null {
   if (beforeFinalFour) return beforeFinalFour.code;
   const withoutWinner = CATEGORIES.find((c) => {
     const bracket = state.categories[c.code].bracket;
-    return !bracket || !bracketWinner(bracket);
+    return !bracket || !drawFinished(bracket);
   });
   return withoutWinner?.code ?? null;
 }
@@ -145,7 +145,7 @@ export function AdminDraw() {
         if (!cat.bracket) throw new Error('No draw has been run for this category.');
         if (cat.complete) throw new Error('This category is marked complete. Reopen it to make changes.');
         const bracket: Bracket = change(cat.bracket);
-        return { ...cat, bracket, winnerId: bracketWinner(bracket)?.id ?? null };
+        return { ...cat, bracket, winnerId: null };
       });
     return { update, updateCategory, updateBracket };
   }, [update]);
@@ -336,7 +336,7 @@ export function AdminDraw() {
           >
             <span className="block text-sm font-medium">Overall</span>
             <span className={cn('mt-0.5 block text-xs', tab === 'overall' ? 'text-white/80' : 'text-show-charcoal')}>
-              Winners, backup, reset
+              Final 4s, backup, reset
             </span>
           </button>
         </div>

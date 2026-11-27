@@ -860,6 +860,58 @@ function slotDogs(bracket: Bracket, round: DrawMatch[] | undefined): SeededDog[]
 
 /** The dogs in the semi-finals so far. Four of them means the final 4 is set. */
 // ---------------------------------------------------------------------------
+// Where the knockout stops
+// ---------------------------------------------------------------------------
+
+/**
+ * The 2026 knockout stops at the final 4 in every category. There are no
+ * semi-finals and no final. The bracket is still built whole, so the four
+ * places it fills in the semi-final round are the final 4, and the last two
+ * rounds are never judged or shown.
+ */
+export const STOPS_AT_FINAL_FOUR = true;
+
+/** How many rounds are judged: all of them, less the semi-final and final. */
+export function judgedRoundCount(bracket: Bracket): number {
+  return STOPS_AT_FINAL_FOUR ? Math.max(0, bracket.rounds.length - 2) : bracket.rounds.length;
+}
+
+export function judgedRounds(bracket: Bracket): DrawMatch[][] {
+  return bracket.rounds.slice(0, judgedRoundCount(bracket));
+}
+
+/** Every match in a judged round, byes included. */
+export function judgedMatches(bracket: Bracket): DrawMatch[] {
+  return judgedRounds(bracket).flat();
+}
+
+export function judgedProgress(bracket: Bracket): { decided: number; total: number } {
+  const real = judgedMatches(bracket).filter((m) => m.status !== 'bye');
+  return { decided: real.filter((m) => m.status === 'decided').length, total: real.length };
+}
+
+/** The earliest judged round that still has a match to decide, or -1 when all done. */
+export function judgingRoundIndex(bracket: Bracket): number {
+  return judgedRounds(bracket).findIndex((round) => round.some((m) => m.status === 'pending'));
+}
+
+/** Matches to judge for n dogs, which is n - 4 when the knockout stops at the final 4. */
+export function judgedMatchCount(n: number): number {
+  return STOPS_AT_FINAL_FOUR ? Math.max(0, matchCount(n) - 3) : matchCount(n);
+}
+
+export function judgedRoundLabels(size: number): string[] {
+  const labels = roundLabels(size);
+  return STOPS_AT_FINAL_FOUR ? labels.slice(0, Math.max(0, labels.length - 2)) : labels;
+}
+
+/** True when the last judged round is finished and its results have been checked. */
+export function drawFinished(bracket: Bracket): boolean {
+  if (!STOPS_AT_FINAL_FOUR) return bracketWinner(bracket) !== null;
+  return finalFourReached(bracket) && roundAwaitingCheck(bracket) === -1;
+}
+
+// ---------------------------------------------------------------------------
 // Round check: a finished round is read back before the next one opens
 // ---------------------------------------------------------------------------
 
@@ -869,10 +921,11 @@ function roundSignature(bracket: Bracket, roundIndex: number): string {
 
 /**
  * The earliest finished round whose results have not been checked, or -1.
- * The final is left out: its result is confirmed on the Results step.
+ * Only judged rounds are held, so the last check confirms the final 4.
  */
 export function roundAwaitingCheck(bracket: Bracket): number {
-  for (let r = 0; r < bracket.rounds.length - 1; r++) {
+  const last = STOPS_AT_FINAL_FOUR ? judgedRoundCount(bracket) : bracket.rounds.length - 1;
+  for (let r = 0; r < last; r++) {
     const judged = bracket.rounds[r].filter((m) => m.status !== 'bye');
     if (judged.length === 0 || judged.some((m) => m.status === 'pending')) continue;
     if (bracket.checkedRounds?.[r] === roundSignature(bracket, r)) continue;

@@ -435,4 +435,31 @@ check('a finished round waits to be checked, and a changed winner asks again', (
   assert.equal(all.checkedRounds[String(all.rounds.length - 1)], undefined);
 });
 
+check('the knockout stops at the final 4: no semi-final or final is judged', () => {
+  for (const [code, n] of [['puppy', 48], ['show_dog', 63], ['neuter', 11]]) {
+    let b = draw.buildBracket(code, dogs(n), SEED);
+    assert.equal(draw.judgedRoundCount(b), b.rounds.length - 2);
+    assert.equal(draw.judgedProgress(b).total, n - 4);
+    assert.equal(draw.judgedMatchCount(n), n - 4);
+    assert.ok(!draw.judgedRoundLabels(b.size).includes('Semi-final'));
+    assert.equal(draw.judgedRoundLabels(b.size).at(-1), 'Quarter-final');
+    // Play only the judged matches, confirming each round.
+    for (;;) {
+      const r = draw.roundAwaitingCheck(b);
+      if (r !== -1) { b = draw.confirmRound(b, r); continue; }
+      const open = draw.judgedMatches(b).find((m) => m.status === 'pending' && draw.isPlayable(m));
+      if (!open) break;
+      assert.equal(draw.drawFinished(b), false);
+      b = draw.recordWalkover(b, open.id, open.slotA);
+    }
+    assert.equal(draw.judgingRoundIndex(b), -1);
+    assert.equal(draw.drawFinished(b), true);
+    assert.equal(draw.finalFour(b).length, 4);
+    assert.equal(new Set(draw.finalFour(b).map((d) => d.id)).size, 4);
+    assert.deepEqual(draw.judgedProgress(b), { decided: n - 4, total: n - 4 });
+    assert.equal(draw.bracketWinner(b), null);
+    assert.ok(b.rounds.slice(-2).flat().every((m) => m.status === 'pending'));
+  }
+});
+
 console.log(`\n${passed} checks passed.`);
