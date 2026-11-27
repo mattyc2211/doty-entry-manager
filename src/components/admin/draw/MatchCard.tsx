@@ -5,8 +5,9 @@ import {
   dependentResults,
   dogById,
   feederMatch,
+  RECORDS_PADDLES,
   isPlayable,
-  tallyText,
+  resultNote,
   tallyVotes,
   type Bracket,
   type DrawMatch,
@@ -100,8 +101,9 @@ function Corner({
 }
 
 /**
- * The full card for one match: both dogs, a red and a white paddle button for
- * each judge, and the button that records the winner. The Matches step shows
+ * The full card for one match: both dogs, a button to tick the winner (or a
+ * red and a white paddle button for each judge when paddles are recorded), and
+ * the button that records the result. The Matches step shows
  * one of these at a time, for the match being judged or corrected.
  */
 export function MatchCard({
@@ -149,8 +151,8 @@ export function MatchCard({
         {heading && <span className="mr-3 font-semibold uppercase text-show-red">{heading}</span>}
         Match {match.matchNumber} · {match.roundLabel}
       </span>
-      {match.status === 'decided' && (
-        <span className="code text-xs font-semibold text-show-ink">{tallyText(match)}</span>
+      {match.status === 'decided' && resultNote(match) && (
+        <span className="code text-xs font-semibold text-show-ink">{resultNote(match)}</span>
       )}
     </div>
   );
@@ -219,54 +221,100 @@ export function MatchCard({
         </p>
       ) : (
         <div className="border-t border-show-rule px-4 py-3">
-          <div className="space-y-2">
-            {judges.map((judge, judgeIndex) => (
-              <div key={judge} className="grid grid-cols-[1fr_9rem_1fr] items-center gap-3 max-sm:grid-cols-[1fr_5.5rem_1fr]">
-                <PaddleButton
-                  colour="red"
-                  label={`${judge}: red paddle for ${dogA?.pedigreeName ?? 'dog A'}`}
-                  selected={votes[judgeIndex] !== null && votes[judgeIndex] === match.slotA}
-                  disabled={!paddlesOpen}
-                  onClick={() => pick(judgeIndex, match.slotA)}
-                />
-                <p className="text-center text-xs leading-tight text-show-charcoal">
-                  Judge {judgeIndex + 1}
-                  <span className="block font-medium text-show-ink">{judge}</span>
-                </p>
-                <PaddleButton
-                  colour="white"
-                  label={`${judge}: white paddle for ${dogB?.pedigreeName ?? 'dog B'}`}
-                  selected={votes[judgeIndex] !== null && votes[judgeIndex] === match.slotB}
-                  disabled={!paddlesOpen}
-                  onClick={() => pick(judgeIndex, match.slotB)}
-                />
+          {RECORDS_PADDLES ? (
+            <>
+              <div className="space-y-2">
+                {judges.map((judge, judgeIndex) => (
+                  <div key={judge} className="grid grid-cols-[1fr_9rem_1fr] items-center gap-3 max-sm:grid-cols-[1fr_5.5rem_1fr]">
+                    <PaddleButton
+                      colour="red"
+                      label={`${judge}: red paddle for ${dogA?.pedigreeName ?? 'dog A'}`}
+                      selected={votes[judgeIndex] !== null && votes[judgeIndex] === match.slotA}
+                      disabled={!paddlesOpen}
+                      onClick={() => pick(judgeIndex, match.slotA)}
+                    />
+                    <p className="text-center text-xs leading-tight text-show-charcoal">
+                      Judge {judgeIndex + 1}
+                      <span className="block font-medium text-show-ink">{judge}</span>
+                    </p>
+                    <PaddleButton
+                      colour="white"
+                      label={`${judge}: white paddle for ${dogB?.pedigreeName ?? 'dog B'}`}
+                      selected={votes[judgeIndex] !== null && votes[judgeIndex] === match.slotB}
+                      disabled={!paddlesOpen}
+                      onClick={() => pick(judgeIndex, match.slotB)}
+                    />
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
 
-          {paddlesOpen && (
-            <div className="mt-1.5 grid grid-cols-[1fr_9rem_1fr] gap-3 max-sm:grid-cols-[1fr_5.5rem_1fr]">
-              <button
-                type="button"
-                onClick={() => pickAll(match.slotA)}
-                className="text-xs text-show-charcoal underline hover:text-show-red"
-              >
-                All three red
-              </button>
-              <span />
-              <button
-                type="button"
-                onClick={() => pickAll(match.slotB)}
-                className="text-xs text-show-charcoal underline hover:text-show-ink"
-              >
-                All three white
-              </button>
+              {paddlesOpen && (
+                <div className="mt-1.5 grid grid-cols-[1fr_9rem_1fr] gap-3 max-sm:grid-cols-[1fr_5.5rem_1fr]">
+                  <button
+                    type="button"
+                    onClick={() => pickAll(match.slotA)}
+                    className="text-xs text-show-charcoal underline hover:text-show-red"
+                  >
+                    All three red
+                  </button>
+                  <span />
+                  <button
+                    type="button"
+                    onClick={() => pickAll(match.slotB)}
+                    className="text-xs text-show-charcoal underline hover:text-show-ink"
+                  >
+                    All three white
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <div>
+              <p className="mb-2 text-sm text-show-charcoal">
+                {correcting ? 'Tick the dog that should have won.' : 'Tick the winner.'}
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                {([['A', dogA, match.slotA], ['B', dogB, match.slotB]] as const).map(([side, dog, id]) => {
+                  const selected = id !== null && tally.majorityWinnerId === id;
+                  return (
+                    <button
+                      key={side}
+                      type="button"
+                      aria-pressed={selected}
+                      aria-label={`${side === 'A' ? 'Red' : 'White'} wins: ${dog?.pedigreeName ?? 'dog'}`}
+                      disabled={!paddlesOpen}
+                      onClick={() => pickAll(selected ? null : id)}
+                      className={cn(
+                        'flex min-h-20 w-full items-center justify-center gap-3 border-2 px-4 py-3 text-left transition-colors disabled:cursor-not-allowed',
+                        side === 'A' &&
+                          (selected
+                            ? 'border-show-red bg-show-red text-white'
+                            : 'border-show-rule bg-white text-show-red hover:border-show-red'),
+                        side === 'B' &&
+                          (selected
+                            ? 'border-show-ink bg-white text-show-ink shadow-[inset_0_0_0_3px_var(--ink,#111)]'
+                            : 'border-show-rule bg-white text-show-charcoal hover:border-show-ink'),
+                        !selected && !paddlesOpen && 'opacity-40',
+                      )}
+                    >
+                      {selected && <Check className="h-6 w-6 shrink-0" />}
+                      <span className="min-w-0">
+                        <span className="block text-lg font-semibold">{side === 'A' ? 'Red wins' : 'White wins'}</span>
+                        <span className="pedigree block truncate text-sm">
+                          {dog?.catalogueNumber !== undefined && <span className="code mr-1.5 font-semibold">{dog.catalogueNumber}</span>}
+                          {dog?.pedigreeName}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
 
           <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-show-rule pt-3">
             <p className="code mr-auto text-base font-semibold text-show-ink">
-              Red {tally.a} - {tally.b} White
+              {RECORDS_PADDLES && `Red ${tally.a} - ${tally.b} White`}
             </p>
 
             {match.status === 'pending' && !readOnly && (
@@ -301,7 +349,7 @@ export function MatchCard({
             )}
           </div>
 
-          {match.status === 'pending' && !readOnly && tally.majorityWinnerId === null && tally.cast > 0 && (
+          {RECORDS_PADDLES && match.status === 'pending' && !readOnly && tally.majorityWinnerId === null && tally.cast > 0 && (
             <p className="mt-2 text-xs text-show-charcoal">
               Two judges need to agree before a winner can be recorded.
             </p>

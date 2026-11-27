@@ -9,7 +9,9 @@ import {
   CATEGORIES,
   EXPECTED_TOTAL,
   SHOW_YEAR,
+  RECORDS_PADDLES,
   judgedMatchCount,
+  resultNote,
   judgedMatches,
   judgedProgress,
   judgedRoundLabels,
@@ -21,7 +23,6 @@ import {
   feederMatch,
   finalFour,
   finalists,
-  tallyText,
 } from './draw.ts';
 import type { Bracket, DrawCategory, DrawMatch, DrawState, SeededDog } from './draw.ts';
 
@@ -57,6 +58,7 @@ function slotLabel(bracket: Bracket, match: DrawMatch, side: 'A' | 'B'): string 
 }
 
 function paddle(match: DrawMatch, judgeIndex: number): string {
+  if (!RECORDS_PADDLES) return '';
   const vote = match.votes[judgeIndex] ?? null;
   if (vote === null) return '';
   return vote === match.slotA ? 'Red' : 'White';
@@ -241,7 +243,7 @@ function resultsRows(state: DrawState): Cell[][] {
         paddle(match, 0),
         paddle(match, 1),
         paddle(match, 2),
-        match.status === 'decided' ? tallyText(match) : '',
+        match.status === 'decided' ? resultNote(match) : '',
         winnerLabel(bracket, match),
         statusLabel(match),
         match.decidedAt ?? '',
@@ -271,7 +273,7 @@ function instructionsSheet(state: DrawState, options: ExportOptions): Sheet {
     '',
     'JUDGES AND PADDLES',
     ...options.judges.map((name, i) => `Judge ${i + 1}: ${name}`),
-    'Each judge holds up one paddle per match. Red paddle = dog A, the first-listed dog. White paddle = dog B, the second-listed dog.',
+    'Each judge holds up one paddle per match. Red paddle = dog A, the first-listed dog. White paddle = dog B, the second-listed dog. Only the winner is written down.',
     'A match is decided when at least 2 of the 3 judges agree (2-1, 2-0 or 3-0). The winner moves to the next round.',
     '',
     'USING THIS FILE IF THE APP IS UNAVAILABLE',
@@ -279,7 +281,7 @@ function instructionsSheet(state: DrawState, options: ExportOptions): Sheet {
     '2. Draw: write the numbers 1 to N on slips (N = dogs checked in for that category) and draw one slip per dog. Write the number in the Seed column of the checklist.',
     '3. Bracket: on the bracket sheet replace "Seed 7" with the dog that drew 7, and so on. Rows marked BYE need no match: that dog goes straight to the next round.',
     '4. If fewer dogs are present than expected, the highest seed numbers are unused. A match against an unused seed number becomes a bye. The bracket size only changes if the number present drops to half the bracket or below, or rises above the bracket size.',
-    '5. Matches: for each match record each judge\'s paddle (Red or White) and write the winner. Copy the winner into the "Winner of match N" cell in the next round.',
+    '5. Matches: for each match write the winner. Copy the winner into the "Winner of match N" cell in the next round.',
     '6. Results: the final 4 are the four quarter-final winners. Judging stops there. Fill in the Results sheet.',
     '',
     'WHERE THE APP KEEPS RESULTS',

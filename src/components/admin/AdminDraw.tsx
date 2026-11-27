@@ -447,7 +447,7 @@ export function AdminDraw() {
             </li>
             <li>
               <span className="text-show-ink">A wrong result was recorded.</span> "Undo last result" at the top of
-              Matches, or tap the match in the bracket to correct it.
+              Matches, or tap the match in the bracket and tick the other dog.
             </li>
             <li>
               <span className="text-show-ink">Something was reset by mistake.</span> Overall tab, "Put the draw

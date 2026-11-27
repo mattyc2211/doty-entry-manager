@@ -22,8 +22,8 @@ import {
   recordWinner,
   redrawFinalEight,
   roundAwaitingCheck,
+  resultNote,
   setVote,
-  tallyText,
   undoResult,
   type Bracket,
   type DrawMatch,
@@ -90,7 +90,7 @@ function MatchRow({
         <span className="min-w-0 flex-1 text-sm text-show-charcoal">
           <span className="pedigree font-medium text-show-ink">{named(winner)}</span> beat{' '}
           <span className="pedigree">{named(loser)}</span>{' '}
-          <span className="code text-xs text-show-ink">{tallyText(match)}</span>
+          <span className="code text-xs text-show-ink">{resultNote(match)}</span>
         </span>
       ) : (
         <span className="min-w-0 flex-1 text-sm text-show-ink">
@@ -334,7 +334,7 @@ export function MatchesStep({ state, code, actions, judges, goTo, openCategory }
                   <span className="min-w-0 flex-1 text-sm text-show-charcoal">
                     <span className="pedigree text-base font-medium text-show-ink">{named(won)}</span> beat{' '}
                     <span className="pedigree">{named(lost)}</span>{' '}
-                    <span className="code text-xs text-show-ink">{tallyText(match)}</span>
+                    <span className="code text-xs text-show-ink">{resultNote(match)}</span>
                   </span>
                   <button
                     type="button"

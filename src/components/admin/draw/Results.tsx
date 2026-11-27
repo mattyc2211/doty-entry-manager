@@ -7,8 +7,9 @@ import {
   drawFinished,
   finalFour,
   judgedProgress,
+  RECORDS_PADDLES,
   judgedRounds,
-  tallyText,
+  resultNote,
   type CategoryCode,
   type DrawMatch,
   type DrawState,
@@ -88,8 +89,8 @@ export function CategoryResults({ state, code }: { state: DrawState; code: Categ
                 <th className="w-12 py-1.5 pr-2 font-medium">Match</th>
                 <th className="py-1.5 pr-2 font-medium">Red (first listed)</th>
                 <th className="py-1.5 pr-2 font-medium">White (second listed)</th>
-                <th className="w-20 py-1.5 pr-2 font-medium">Paddles</th>
-                <th className="w-14 py-1.5 pr-2 font-medium">Tally</th>
+                {RECORDS_PADDLES && <th className="w-20 py-1.5 pr-2 font-medium">Paddles</th>}
+                <th className="w-14 py-1.5 pr-2 font-medium">{RECORDS_PADDLES ? 'Tally' : 'Note'}</th>
                 <th className="py-1.5 font-medium">Winner</th>
               </tr>
             </thead>
@@ -103,11 +104,13 @@ export function CategoryResults({ state, code }: { state: DrawState; code: Categ
                     <td className="code py-1.5 pr-2 text-show-charcoal">{match.matchNumber}</td>
                     <td className="py-1.5 pr-2 text-show-ink">{a?.pedigreeName ?? (match.status === 'bye' ? 'Bye' : '')}</td>
                     <td className="py-1.5 pr-2 text-show-ink">{b?.pedigreeName ?? (match.status === 'bye' ? 'Bye' : '')}</td>
-                    <td className="code py-1.5 pr-2 text-show-charcoal">
-                      {match.status === 'decided' ? paddleLetters(match) : ''}
-                    </td>
+                    {RECORDS_PADDLES && (
+                      <td className="code py-1.5 pr-2 text-show-charcoal">
+                        {match.status === 'decided' ? paddleLetters(match) : ''}
+                      </td>
+                    )}
                     <td className="code py-1.5 pr-2 text-show-ink">
-                      {match.status === 'decided' ? tallyText(match) : ''}
+                      {match.status === 'decided' ? resultNote(match) : ''}
                     </td>
                     <td className="py-1.5 text-show-ink">
                       {match.status === 'bye'
@@ -124,7 +127,9 @@ export function CategoryResults({ state, code }: { state: DrawState; code: Categ
         </div>
       ))}
       <p className="mt-3 text-xs text-show-charcoal">
-        Paddles are listed in judge order. R = red paddle, W = white paddle, - = no paddle recorded.
+        {RECORDS_PADDLES
+          ? 'Paddles are listed in judge order. R = red paddle, W = white paddle, - = no paddle recorded.'
+          : 'Red is the first listed dog and white is the second. w/o means the other dog was absent.'}
       </p>
     </section>
   );

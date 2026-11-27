@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Check } from 'lucide-react';
 import {
+  RECORDS_PADDLES,
   dogById,
   judgedRounds,
   judgingRoundIndex,
@@ -51,7 +52,7 @@ function Line({
         {dog?.catalogueNumber !== undefined && <span className="code mr-1 font-semibold">{dog.catalogueNumber}</span>}
         {dog?.pedigreeName ?? empty}
       </span>
-      {match.status === 'decided' && !match.walkover && (
+      {RECORDS_PADDLES && match.status === 'decided' && !match.walkover && (
         <span className="code shrink-0 text-xs text-show-ink">{votes}</span>
       )}
       {won && match.walkover && <span className="code shrink-0 text-[10px] text-show-charcoal">w/o</span>}
@@ -230,8 +231,8 @@ export function BracketView({
         </div>
       </div>
       <p className="mt-2 text-xs text-show-charcoal print:hidden">
-        Red square = red paddle (first listed). White square = white paddle (second listed). The number is how
-        many judges picked that dog. Scroll sideways to follow the bracket to the final 4. Judging stops there.
+        Red square = red paddle (first listed). White square = white paddle (second listed). The green tick
+        marks the winner. Scroll sideways to follow the bracket to the final 4. Judging stops there.
         {bracket.redraw &&
           ' The final 8 was drawn again, so the quarter-finals are not joined by lines to the round before.'}
       </p>

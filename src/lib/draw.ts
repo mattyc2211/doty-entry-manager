@@ -531,6 +531,20 @@ export function tallyText(match: DrawMatch): string {
   return `${a}-${b}`;
 }
 
+/**
+ * Whether each judge's paddle is entered. In 2026 it is not: the organiser
+ * ticks the winning dog and the paddles are left out of every screen and
+ * export. A ticked winner is stored as all three votes for that dog, so the
+ * 2-of-3 rule and the rest of the bracket logic are unchanged.
+ */
+export const RECORDS_PADDLES = false;
+
+/** What to print beside a decided match: the tally when paddles are kept, "w/o" for a walkover. */
+export function resultNote(match: DrawMatch): string {
+  if (match.walkover) return 'w/o';
+  return RECORDS_PADDLES ? tallyText(match) : '';
+}
+
 /** Both dogs are known and it is not a bye. */
 export function isPlayable(match: DrawMatch): boolean {
   return match.status !== 'bye' && match.slotA !== null && match.slotB !== null;

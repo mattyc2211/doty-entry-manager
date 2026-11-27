@@ -148,6 +148,14 @@ written to a "Changes made after the shuffle" list so the draw stays auditable.
   the draw for that category. After the lock, the only way back is **Reset** on
   the Overall tab.
 
+## Ticking the winner
+
+The judges still hold up paddles in the ring, but the paddles are not entered.
+On the judging card tick **Red wins** or **White wins**, check the name on the
+red button, and press **Record winner**. Wherever this file mentions entering
+paddles or a paddle tally, read it as ticking the winner. The switch is
+`RECORDS_PADDLES` in `src/lib/draw.ts`.
+
 ## Round check
 
 When the last match of a round is recorded, the judging card is replaced by
