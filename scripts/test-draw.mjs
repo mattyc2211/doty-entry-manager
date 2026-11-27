@@ -340,6 +340,114 @@ check('after a final 8 re-draw, correcting an earlier result puts the new winner
   assert.deepEqual(draw.dependentResults(b, earlier.id).map((m) => m.id), [match.id]);
 });
 
+check('the final 8 can be set by hand from the ball draw, in all three categories', () => {
+  for (const [code, n] of [['puppy', 48], ['show_dog', 63], ['neuter', 11]]) {
+    const b = playToFinalEight(draw.buildBracket(code, dogs(n), SEED));
+    const r = draw.finalEightRoundIndex(b);
+    assert.equal(draw.canSetManualFinalEight(b), true);
+    const eight = draw.finalEight(b).map((d) => d.id);
+    // Pairings the balls might give: last with first, and so on.
+    const pairs = [
+      [eight[7], eight[0]],
+      [eight[6], eight[1]],
+      [eight[5], eight[2]],
+      [eight[4], eight[3]],
+    ];
+    assert.equal(draw.validateFinalEightPairings(b, pairs), null);
+    const decidedBefore = draw.allMatches(b).filter((m) => m.status === 'decided').map((m) => [m.id, m.winnerId]);
+
+    const set = draw.setFinalEightPairings(b, pairs);
+    assert.deepEqual(set.rounds[r].map((m) => [m.slotA, m.slotB]), pairs);
+    assert.deepEqual(draw.finalEight(set).map((d) => d.id).sort(), eight.slice().sort());
+    assert.deepEqual(draw.allMatches(set).filter((m) => m.status === 'decided').map((m) => [m.id, m.winnerId]), decidedBefore);
+    assert.equal(set.redraw.kind, 'manual');
+    assert.deepEqual(set.redraw.pairings, pairs);
+    assert.equal(set.redraw.seed, '');
+    assert.equal(set.tweaks.at(-1).kind, 'manual-eight');
+    assert.match(set.tweaks.at(-1).detail, /ball draw/);
+    assert.equal(b.tweaks.length, 0, 'the original bracket is untouched');
+
+    // It survives a save and load, and plays out to the final 4.
+    const reloaded = draw.resolveBracket(JSON.parse(JSON.stringify(set)));
+    assert.deepEqual(reloaded.rounds[r].map((m) => [m.slotA, m.slotB]), pairs);
+    assert.equal(reloaded.redraw.kind, 'manual');
+    const done = playAll(reloaded);
+    assert.equal(draw.finalFour(done).length, 4);
+    assert.ok(draw.finalFour(done).every((d) => eight.includes(d.id)));
+    assert.equal(draw.realMatches(done).length, n - 1);
+  }
+  // Neuter is not in the random re-draw list, but the manual ball draw covers it.
+  assert.deepEqual(draw.FINAL_EIGHT_REDRAW_CATEGORIES, ['puppy', 'show_dog']);
+});
+
+check('manual final 8 pairings are checked: no dog twice, none missing, none from outside the 8', () => {
+  const b = playToFinalEight(draw.buildBracket('puppy', dogs(48), SEED));
+  const eight = draw.finalEight(b).map((d) => d.id);
+  const good = [
+    [eight[0], eight[1]],
+    [eight[2], eight[3]],
+    [eight[4], eight[5]],
+    [eight[6], eight[7]],
+  ];
+  assert.equal(draw.validateFinalEightPairings(b, good), null);
+
+  const bad = (pairs) => {
+    assert.notEqual(draw.validateFinalEightPairings(b, pairs), null);
+    assert.throws(() => draw.setFinalEightPairings(b, pairs));
+  };
+  bad([[eight[0], eight[0]], [eight[2], eight[3]], [eight[4], eight[5]], [eight[6], eight[7]]]); // a dog with itself
+  bad([[eight[0], eight[1]], [eight[1], eight[2]], [eight[4], eight[5]], [eight[6], eight[7]]]); // a dog twice
+  bad([[eight[0], eight[1]], [eight[2], eight[3]], [eight[4], eight[5]], [eight[6], 'dog-999']]); // a dog from outside the 8
+  bad([[eight[0], eight[1]], [eight[2], eight[3]], [eight[4], eight[5]], [eight[6], '']]); // a pairing not picked
+  bad([[eight[0], eight[1]], [eight[2], eight[3]], [eight[4], eight[5]]]); // only three pairings
+  bad([[eight[0], eight[1]], [eight[2], eight[3]], [eight[4], eight[5]], [eight[6], eight[7]], [eight[0], eight[1]]]); // five pairings
+
+  // Too early, and after a quarter-final result, the pairings cannot be set.
+  const fresh = draw.buildBracket('neuter', dogs(11), SEED);
+  assert.equal(draw.canSetManualFinalEight(fresh), false);
+  assert.throws(() => draw.setFinalEightPairings(fresh, good.slice(0, 4)));
+  let late = playToFinalEight(fresh);
+  const qf = late.rounds[draw.finalEightRoundIndex(late)][0];
+  for (let j = 0; j < 3; j++) late = draw.setVote(late, qf.id, j, qf.slotA);
+  late = draw.recordWinner(late, qf.id);
+  assert.equal(draw.canSetManualFinalEight(late), false);
+  assert.throws(() => draw.setFinalEightPairings(late, good));
+});
+
+check('the balls may agree with the tool, and a manual set can be replaced', () => {
+  const b = playToFinalEight(draw.buildBracket('show_dog', dogs(63), SEED));
+  const r = draw.finalEightRoundIndex(b);
+  const asDrawn = b.rounds[r].map((m) => [m.slotA, m.slotB]);
+  // The same pairings again are accepted, not refused as no change.
+  const same = draw.setFinalEightPairings(b, asDrawn);
+  assert.deepEqual(same.rounds[r].map((m) => [m.slotA, m.slotB]), asDrawn);
+  assert.equal(same.redraw.kind, 'manual');
+
+  // A manual set can be entered again, and a random re-draw can follow it.
+  const eight = draw.finalEight(b).map((d) => d.id);
+  const changed = draw.setFinalEightPairings(same, [
+    [eight[1], eight[0]],
+    [eight[2], eight[3]],
+    [eight[4], eight[5]],
+    [eight[6], eight[7]],
+  ]);
+  assert.deepEqual(changed.rounds[r].map((m) => [m.slotA, m.slotB]), [
+    [eight[1], eight[0]],
+    [eight[2], eight[3]],
+    [eight[4], eight[5]],
+    [eight[6], eight[7]],
+  ]);
+  assert.equal(changed.tweaks.filter((t) => t.kind === 'manual-eight').length, 2);
+  const random = draw.redrawFinalEight(changed);
+  assert.equal(random.redraw.kind, 'random');
+  assert.ok(random.redraw.seed);
+  assert.deepEqual(draw.finalEight(random).map((d) => d.id).sort(), eight.slice().sort());
+  // And a manual set can follow a random re-draw.
+  const manualAgain = draw.setFinalEightPairings(random, asDrawn);
+  assert.equal(manualAgain.redraw.kind, 'manual');
+  assert.deepEqual(manualAgain.rounds[r].map((m) => [m.slotA, m.slotB]), asDrawn);
+});
+
 check('the catalogue numbers 1 to 48, 65 to 127 and 130 to 140 once each, and lines an entry list up with the catalogue', () => {
   const cat = await_catalogue;
   const numbers = [];

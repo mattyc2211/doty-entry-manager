@@ -88,7 +88,7 @@ export interface DrawMatch {
 
 export interface DrawTweak {
   at: string;
-  kind: 'swap' | 'move' | 'redraw-pair' | 'redraw-eight';
+  kind: 'swap' | 'move' | 'redraw-pair' | 'redraw-eight' | 'manual-eight';
   detail: string;
 }
 
@@ -106,9 +106,10 @@ export interface Bracket {
   /** Manual changes made after the shuffle and before the lock, plus any final 8 re-draw. */
   tweaks: DrawTweak[];
   /**
-   * Set when the final 8 has been drawn again. `order` lists the matches of the
-   * round before, in the order their winners now fill the quarter-final places:
-   * order[0] v order[1], order[2] v order[3], and so on.
+   * Set when the final 8 pairings were changed after the draw: drawn again at
+   * random, or set by hand from the ball draw. `order` lists the matches of
+   * the round before, in the order their winners now fill the quarter-final
+   * places: order[0] v order[1], order[2] v order[3], and so on.
    */
   redraw?: FinalEightRedraw;
   /**
@@ -122,8 +123,13 @@ export interface Bracket {
 export interface FinalEightRedraw {
   roundIndex: number;
   order: number[];
+  /** The shuffle seed for a random re-draw. Empty when set by hand from the balls. */
   seed: string;
   at: string;
+  /** How the pairings were set. Old saves have no kind; they were random. */
+  kind?: 'random' | 'manual';
+  /** The pairings as entered, dog ids in match order. Only for a manual set. */
+  pairings?: [string, string][];
 }
 
 /** The categories whose final 8 may be drawn again: Puppy and Show Dog. */
@@ -843,7 +849,7 @@ export function redrawFinalEight(bracket: Bracket, now: Date = new Date(), seeds
   for (let attempt = 0; attempt < 50; attempt++) {
     usedSeed = seeds?.[attempt] ?? newShuffleSeed();
     const trial = clone(bracket);
-    trial.redraw = { roundIndex: r, order: shuffleWithSeed(places, usedSeed), seed: usedSeed, at: now.toISOString() };
+    trial.redraw = { roundIndex: r, order: shuffleWithSeed(places, usedSeed), seed: usedSeed, at: now.toISOString(), kind: 'random' };
     for (const match of trial.rounds[r]) clearResult(match);
     next = resolveBracket(trial);
     if (quarterFinalPairings(next.rounds[r]) !== before) break;
@@ -858,6 +864,97 @@ export function redrawFinalEight(bracket: Bracket, now: Date = new Date(), seeds
     detail: `Final 8 drawn again (seed ${usedSeed}): ${pairs}`,
   });
   return next;
+}
+
+// ---------------------------------------------------------------------------
+// Setting the final 8 by hand, from the ball draw
+// ---------------------------------------------------------------------------
+
+/**
+ * The final 8 pairings can be set by hand under the same gate as the random
+ * re-draw: once all 8 dogs are known and before any quarter-final has a
+ * recorded result. All three categories qualify, Neuter included.
+ */
+export function canSetManualFinalEight(bracket: Bracket): boolean {
+  return canRedrawFinalEight(bracket);
+}
+
+/**
+ * Checks 4 pairings against the 8 dogs in the quarter-finals. Returns the
+ * reason they cannot be used, or null when they are exactly those 8 dogs,
+ * each used once. A set that matches the pairings already on screen is fine:
+ * the balls are allowed to agree with the tool.
+ */
+export function validateFinalEightPairings(
+  bracket: Bracket,
+  pairings: readonly (readonly string[])[],
+): string | null {
+  const r = finalEightRoundIndex(bracket);
+  if (r === -1) return 'This bracket has no quarter-final round.';
+  if (!canRedrawFinalEight(bracket)) {
+    return 'The final 8 pairings can only be set when all 8 dogs are known and no quarter-final has a result.';
+  }
+  if (pairings.length !== 4) return 'Four pairings are needed.';
+  const picked: string[] = [];
+  for (const pair of pairings) {
+    if (pair.length !== 2) return 'Each pairing needs two dogs.';
+    if (pair[0] === '' || pair[1] === '') return 'Every pairing needs two dogs picked.';
+    if (pair[0] === pair[1]) return 'A dog cannot be paired with itself.';
+    picked.push(pair[0], pair[1]);
+  }
+  if (new Set(picked).size !== 8) return 'Each of the 8 dogs must be used once, and no dog twice.';
+  const eight = new Set(finalEight(bracket).map((d) => d.id));
+  if (!picked.every((id) => eight.has(id))) {
+    return 'The pairings must use exactly the 8 dogs in the final 8.';
+  }
+  return null;
+}
+
+/**
+ * Builds the quarter-finals from 4 pairings entered by hand, from the ball
+ * draw. Each pairing names two dogs; the first pairing is the first
+ * quarter-final, and so on. Every result before the quarter-finals is kept.
+ * Paddles already tapped on a quarter-final are cleared. The pairings can be
+ * entered again while the gate still holds.
+ */
+export function setFinalEightPairings(
+  bracket: Bracket,
+  pairings: readonly (readonly string[])[],
+  now: Date = new Date(),
+): Bracket {
+  const problem = validateFinalEightPairings(bracket, pairings);
+  if (problem) throw new Error(problem);
+  const r = finalEightRoundIndex(bracket);
+  // Each final 8 dog won one match in the round before. The pairings are
+  // stored as those feeder matches, which is the same shape the random
+  // re-draw uses, so corrections to an earlier result still land in the
+  // right quarter-final.
+  const feederOf = (dogId: string): number => {
+    const i = bracket.rounds[r - 1].findIndex((m) => m.winnerId === dogId);
+    if (i === -1) throw new Error('That dog did not reach the final 8.');
+    return i;
+  };
+  const order = pairings.flatMap(([a, b]) => [feederOf(a), feederOf(b)]);
+  const next = clone(bracket);
+  next.redraw = {
+    roundIndex: r,
+    order,
+    seed: '',
+    at: now.toISOString(),
+    kind: 'manual',
+    pairings: pairings.map(([a, b]) => [a, b] as [string, string]),
+  };
+  for (const match of next.rounds[r]) clearResult(match);
+  const resolved = resolveBracket(next);
+  const pairs = resolved.rounds[r]
+    .map((m) => `${dogById(resolved, m.slotA)?.pedigreeName} v ${dogById(resolved, m.slotB)?.pedigreeName}`)
+    .join('; ');
+  resolved.tweaks.push({
+    at: now.toISOString(),
+    kind: 'manual-eight',
+    detail: `Final 8 set from the ball draw: ${pairs}`,
+  });
+  return resolved;
 }
 
 // ---------------------------------------------------------------------------

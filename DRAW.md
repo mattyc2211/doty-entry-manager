@@ -101,11 +101,21 @@ held in `src/data/catalogue2026.ts`:
   in the bracket to judge it out of order, or tap a decided match to correct
   it. **List by round** shows the same matches as plain lists.
 - Byes need nothing done. They show as "Bye" in the bracket.
+- **Manual final 8 draw (all three categories).** When 8 dogs are left,
+  the quarter-final pairings come from the ball machine, not from the tool.
+  A **Manual final 8 draw** panel lists the 8 dogs with 4 pairing slots.
+  Pick the two dogs in each pairing the balls gave, check the panel reads
+  "All 8 dogs are placed once each", and press **Confirm pairings**. The tool
+  checks that all 8 dogs are used exactly once, with no dog twice and none
+  missing, then builds the quarter-finals from those pairings. It can be
+  changed again until a quarter-final is judged. Each set is logged.
 - **Final 8 re-draw (Puppy and Show Dog only).** When 8 dogs are left, a
   **final 8** panel lists the quarter-finals with a **Re-draw the final 8**
   button. It pairs the same 8 dogs again at random and keeps every earlier
   result. It can be pressed more than once. It goes away as soon as one
   quarter-final has a recorded result. Each re-draw is logged with its seed.
+  Use the manual ball draw above instead when the committee draws the final 8
+  from the machine.
 - When the quarter-finals are finished and checked, a **final 4** panel appears
   with a button to go to the next category. Judging for that category stops.
 - When a round finishes, a backup file downloads by itself. See below.
@@ -260,6 +270,9 @@ Running it on paper:
 3. On the bracket sheet, each "Seed 7" is the dog that drew 7.
 4. Record each judge's paddle (Red or White) and the winner. Copy each winner
    into its "Winner of match N" cell in the next round.
+5. Final 8: draw the 8 remaining dogs from the ball machine and write the 4
+   pairings the balls give into the Quarter-final rows, every dog used once.
+   Then judge the quarter-finals. The four winners are the final 4.
 5. With fewer dogs than expected, the highest seed numbers are unused and their
    opponents get byes.
 

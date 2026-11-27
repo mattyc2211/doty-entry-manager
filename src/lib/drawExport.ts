@@ -282,6 +282,7 @@ function instructionsSheet(state: DrawState, options: ExportOptions): Sheet {
     '3. Bracket: on the bracket sheet replace "Seed 7" with the dog that drew 7, and so on. Rows marked BYE need no match: that dog goes straight to the next round.',
     '4. If fewer dogs are present than expected, the highest seed numbers are unused. A match against an unused seed number becomes a bye. The bracket size only changes if the number present drops to half the bracket or below, or rises above the bracket size.',
     '5. Matches: for each match write the winner. Copy the winner into the "Winner of match N" cell in the next round.',
+    'Final 8: the quarter-final pairings are drawn from the ball machine, not the app. Write the 4 pairings the balls give into the Quarter-final rows before any quarter-final is judged. Every one of the 8 dogs is used once.',
     '6. Results: the final 4 are the four quarter-final winners. Judging stops there. Fill in the Results sheet.',
     '',
     'WHERE THE APP KEEPS RESULTS',

@@ -3,12 +3,14 @@ import { ChevronDown, Download } from 'lucide-react';
 import {
   CATEGORIES,
   FINAL_EIGHT_REDRAW_CATEGORIES,
+  canSetManualFinalEight,
   drawFinished,
   canRedrawFinalEight,
   categoryInfo,
   confirmRound,
   correctResult,
   dogById,
+  finalEight,
   finalFour,
   finalEightRoundIndex,
   finalFourReached,
@@ -23,8 +25,10 @@ import {
   redrawFinalEight,
   roundAwaitingCheck,
   resultNote,
+  setFinalEightPairings,
   setVote,
   undoResult,
+  validateFinalEightPairings,
   type Bracket,
   type DrawMatch,
 } from '@/lib/draw';
@@ -130,6 +134,12 @@ export function MatchesStep({ state, code, actions, judges, goTo, openCategory }
   const [backupAt, setBackupAt] = useState<string | null>(lastBackupAt);
   const [autoBackupNote, setAutoBackupNote] = useState<string | null>(null);
   const [view, setView] = useState<'bracket' | 'list'>('bracket');
+  // The 4 pairings typed in from the ball draw, as dog ids, and the
+  // quarter-finals they were copied from. The draft follows the live
+  // quarter-finals until it is confirmed, so it always starts from what is
+  // on screen now.
+  const [pairDraft, setPairDraft] = useState<string[][]>([]);
+  const [pairDraftKey, setPairDraftKey] = useState('');
 
   if (!bracket || !cat.locked) {
     return (
@@ -168,6 +178,21 @@ export function MatchesStep({ state, code, actions, judges, goTo, openCategory }
   // Puppy and Show Dog may draw their final 8 again, until a quarter-final is recorded.
   const redrawAllowed =
     !readOnly && awaiting === -1 && FINAL_EIGHT_REDRAW_CATEGORIES.includes(code) && canRedrawFinalEight(bracket);
+
+  // Every category may set its final 8 by hand from the ball draw, under the
+  // same gate: all 8 dogs known, no quarter-final recorded yet.
+  const qfRound = finalEightRoundIndex(bracket);
+  const qfMatches = qfRound === -1 ? [] : bracket.rounds[qfRound];
+  const manualAllowed = !readOnly && awaiting === -1 && canSetManualFinalEight(bracket);
+  const eightDogs = manualAllowed ? finalEight(bracket) : [];
+  const qfKey = qfMatches.map((m) => `${m.slotA ?? ''}|${m.slotB ?? ''}`).join('/');
+  if (manualAllowed && pairDraftKey !== qfKey) {
+    setPairDraftKey(qfKey);
+    setPairDraft(qfMatches.map((m) => [m.slotA ?? '', m.slotB ?? '']));
+  }
+  const manualProblem = manualAllowed ? validateFinalEightPairings(bracket, pairDraft) : null;
+  const placedIds = pairDraft.flat().filter((id) => id !== '');
+  const unplaced = eightDogs.filter((dog) => !placedIds.includes(dog.id));
 
   const roundOf = (m: DrawMatch) => bracket.rounds[m.roundIndex];
   const leftInRound = next ? roundOf(next).filter((m) => m.status === 'pending').length : 0;
@@ -293,7 +318,9 @@ export function MatchesStep({ state, code, actions, judges, goTo, openCategory }
           <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-show-rule pt-4">
             <p className="mr-auto text-sm text-show-charcoal">
               {bracket.redraw
-                ? `The final 8 was drawn again at ${clock(bracket.redraw.at)}. These are the quarter-finals now.`
+                ? bracket.redraw.kind === 'manual'
+                  ? `The quarter-finals were set from the ball draw at ${clock(bracket.redraw.at)}. These are the quarter-finals now.`
+                  : `The final 8 was drawn again at ${clock(bracket.redraw.at)}. These are the quarter-finals now.`
                 : 'The final 8 is set. You can draw these 8 dogs again at random before the quarter-finals start.'}
             </p>
             <ConfirmButton
@@ -304,6 +331,91 @@ export function MatchesStep({ state, code, actions, judges, goTo, openCategory }
                 setPickedId(null);
                 setCorrectingId(null);
                 actions.updateBracket(code, (b) => redrawFinalEight(b));
+              }}
+            />
+          </div>
+        </Panel>
+      )}
+
+      {manualAllowed && (
+        <Panel title="Manual final 8 draw">
+          <p className="text-sm text-show-charcoal">
+            The final 8 is drawn from the ball machine, not by the tool. Enter the 4 pairings the
+            balls gave, then press Confirm pairings. Every one of the 8 dogs must be used once.
+            {bracket.redraw?.kind === 'manual' &&
+              ` The quarter-finals now are the ball draw from ${clock(bracket.redraw.at)}.`}{' '}
+            The pairings can be changed again until a quarter-final is judged.
+          </p>
+          <ol className="mt-4 space-y-3">
+            {pairDraft.map((pair, i) => (
+              <li key={i} className="flex flex-wrap items-center gap-2">
+                <span className="code w-24 shrink-0 text-xs text-show-charcoal">Pairing {i + 1}</span>
+                {([0, 1] as const).map((side) => (
+                  <span key={side} className="flex min-w-0 flex-1 items-center gap-2">
+                    <select
+                      aria-label={`Pairing ${i + 1}, dog ${side + 1}`}
+                      value={pair[side]}
+                      onChange={(event) => {
+                        const next = pairDraft.map((p, j) => (j === i ? [p[0], p[1]] : p));
+                        next[i][side] = event.target.value;
+                        setPairDraft(next);
+                      }}
+                      className="min-w-0 flex-1 border border-show-rule bg-white px-2 py-2 text-sm text-show-ink"
+                    >
+                      <option value="">Pick a dog</option>
+                      {eightDogs.map((dog) => (
+                        <option key={dog.id} value={dog.id}>
+                          {named(dog)}
+                        </option>
+                      ))}
+                    </select>
+                    {side === 0 && <span className="shrink-0 text-xs text-show-charcoal">v</span>}
+                  </span>
+                ))}
+              </li>
+            ))}
+          </ol>
+          {unplaced.length > 0 && (
+            <p className="mt-3 text-sm text-show-charcoal">
+              Still to place: {unplaced.map((dog) => named(dog)).join('; ')}.
+            </p>
+          )}
+          {manualProblem && placedIds.length > 0 && (
+            <p className="mt-3 text-sm text-show-red">{manualProblem}</p>
+          )}
+          <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-show-rule pt-4">
+            <p className="mr-auto text-sm text-show-charcoal">
+              {manualProblem === null
+                ? 'All 8 dogs are placed once each. These are the quarter-finals.'
+                : 'Pick the 4 pairings from the ball draw first.'}
+            </p>
+            <ConfirmButton
+              label="Confirm pairings"
+              disabled={manualProblem !== null}
+              message={
+                <>
+                  Set the {category.short} quarter-finals to the pairings from the ball draw?
+                  <ol className="mt-2 space-y-1">
+                    {pairDraft.map((pair, i) => (
+                      <li key={i} className="text-sm text-show-ink">
+                        Match {qfMatches[i]?.matchNumber}: {named(dogById(bracket, pair[0])) ?? 'not picked'} v{' '}
+                        {named(dogById(bracket, pair[1])) ?? 'not picked'}
+                      </li>
+                    ))}
+                  </ol>
+                  Every result so far is kept. It cannot be changed once a quarter-final has a result.
+                </>
+              }
+              confirmLabel="Confirm pairings"
+              onConfirm={() => {
+                setPickedId(null);
+                setCorrectingId(null);
+                actions.updateBracket(code, (b) =>
+                  setFinalEightPairings(
+                    b,
+                    pairDraft as [string, string][],
+                  ),
+                );
               }}
             />
           </div>

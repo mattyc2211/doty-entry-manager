@@ -129,7 +129,8 @@ export function BracketView({
               style={{ gridColumn: c + 1, gridRow: 1 }}
             >
               {round[0].roundLabel}
-              {bracket.redraw?.roundIndex === start + c && ' · drawn again'}
+              {bracket.redraw?.roundIndex === start + c &&
+                (bracket.redraw.kind === 'manual' ? ' · set from the ball draw' : ' · drawn again')}
               {start + c === current && ' · judging now'}
             </p>
           ))}
@@ -234,7 +235,9 @@ export function BracketView({
         Red square = red paddle (first listed). White square = white paddle (second listed). The green tick
         marks the winner. Scroll sideways to follow the bracket to the final 4. Judging stops there.
         {bracket.redraw &&
-          ' The final 8 was drawn again, so the quarter-finals are not joined by lines to the round before.'}
+          (bracket.redraw.kind === 'manual'
+            ? ' The quarter-finals were set from the ball draw, so they are not joined by lines to the round before.'
+            : ' The final 8 was drawn again, so the quarter-finals are not joined by lines to the round before.')}
       </p>
     </div>
   );
