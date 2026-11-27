@@ -343,6 +343,55 @@ export function OverallResults({
 
   return (
     <div className="space-y-5">
+      <Panel title="Reset">
+        <p className="mb-3 text-sm text-show-charcoal">
+          A reset clears check-in, the draw and every result. Export the JSON first if there is any chance
+          you will want it back.
+        </p>
+        <div className="flex flex-wrap items-start gap-3">
+          {CATEGORIES.map((category) => (
+            <ConfirmButton
+              key={category.code}
+              label={`Reset ${category.short}`}
+              message={`Clear check-in, the draw and all results for ${category.title}? The other categories are not touched.`}
+              confirmLabel={`Reset ${category.short}`}
+              onConfirm={() => actions.update((s) => resetCategory(s, category.code))}
+            />
+          ))}
+          <ConfirmButton
+            label="Reset everything"
+            message="Clear check-in, draws and results for all three categories? This cannot be undone without a JSON backup."
+            confirmLabel="Reset everything"
+            onConfirm={() => actions.update((s) => resetAll(s))}
+          />
+        </div>
+      </Panel>
+
+      {copies.length > 0 && (
+        <Panel title="Put the draw back">
+          <p className="mb-3 text-sm text-show-charcoal">
+            Each time results are thrown away (a reset, a discarded draw, a restore), the tool keeps the draw
+            as it was just before. Putting one back replaces what is on screen now.
+          </p>
+          <ul className="space-y-3">
+            {copies.map((copy) => (
+              <li key={copy.at} className="flex flex-wrap items-start gap-3">
+                <p className="mr-auto text-sm text-show-ink">
+                  As it was at {new Date(copy.at).toLocaleTimeString('en-NZ', { hour: 'numeric', minute: '2-digit', second: '2-digit' })}
+                  <span className="block text-xs text-show-charcoal">Before losing {copy.reason}</span>
+                </p>
+                <ConfirmButton
+                  label="Put this back"
+                  message="This replaces the draw on screen with this earlier copy. The draw on screen now is kept as a copy too, so this can be undone."
+                  confirmLabel="Put it back"
+                  onConfirm={() => actions.update(() => copy.state)}
+                />
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
       <WinnersPanel state={state} />
       <ExportBar state={state} judges={judges} />
 
@@ -393,55 +442,6 @@ export function OverallResults({
       {CATEGORIES.map((category) => (
         <CategoryResults key={category.code} state={state} code={category.code} />
       ))}
-
-      {copies.length > 0 && (
-        <Panel title="Put the draw back">
-          <p className="mb-3 text-sm text-show-charcoal">
-            Each time results are thrown away (a reset, a discarded draw, a restore), the tool keeps the draw
-            as it was just before. Putting one back replaces what is on screen now.
-          </p>
-          <ul className="space-y-3">
-            {copies.map((copy) => (
-              <li key={copy.at} className="flex flex-wrap items-start gap-3">
-                <p className="mr-auto text-sm text-show-ink">
-                  As it was at {new Date(copy.at).toLocaleTimeString('en-NZ', { hour: 'numeric', minute: '2-digit', second: '2-digit' })}
-                  <span className="block text-xs text-show-charcoal">Before losing {copy.reason}</span>
-                </p>
-                <ConfirmButton
-                  label="Put this back"
-                  message="This replaces the draw on screen with this earlier copy. The draw on screen now is kept as a copy too, so this can be undone."
-                  confirmLabel="Put it back"
-                  onConfirm={() => actions.update(() => copy.state)}
-                />
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      )}
-
-      <Panel title="Reset">
-        <p className="mb-3 text-sm text-show-charcoal">
-          A reset clears check-in, the draw and every result. Export the JSON first if there is any chance
-          you will want it back.
-        </p>
-        <div className="flex flex-wrap items-start gap-3">
-          {CATEGORIES.map((category) => (
-            <ConfirmButton
-              key={category.code}
-              label={`Reset ${category.short}`}
-              message={`Clear check-in, the draw and all results for ${category.title}? The other categories are not touched.`}
-              confirmLabel={`Reset ${category.short}`}
-              onConfirm={() => actions.update((s) => resetCategory(s, category.code))}
-            />
-          ))}
-          <ConfirmButton
-            label="Reset everything"
-            message="Clear check-in, draws and results for all three categories? This cannot be undone without a JSON backup."
-            confirmLabel="Reset everything"
-            onConfirm={() => actions.update((s) => resetAll(s))}
-          />
-        </div>
-      </Panel>
     </div>
   );
 }
