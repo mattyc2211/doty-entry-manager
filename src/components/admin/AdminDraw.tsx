@@ -79,8 +79,20 @@ function upNow(state: DrawState): CategoryCode | null {
   return withoutWinner?.code ?? null;
 }
 
+/**
+ * The saved entry list, lined up with the catalogue. Done every time the draw
+ * is read, as well as when entries are fetched, because another tab still
+ * running an older copy of this page can save the list without it.
+ */
+function withCatalogue(state: DrawState): DrawState {
+  if (!state.roster) return state;
+  const dogs = applyCatalogue(state.roster.dogs).dogs;
+  if (JSON.stringify(dogs) === JSON.stringify(state.roster.dogs)) return state;
+  return { ...state, roster: { ...state.roster, dogs } };
+}
+
 export function AdminDraw() {
-  const [state, setState] = useState<DrawState>(loadDrawState);
+  const [state, setState] = useState<DrawState>(() => withCatalogue(loadDrawState()));
   const stateRef = useRef(state);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -104,7 +116,7 @@ export function AdminDraw() {
   const update = useCallback((change: (current: DrawState) => DrawState) => {
     let next: DrawState;
     try {
-      next = change(stateRef.current);
+      next = withCatalogue(change(stateRef.current));
     } catch (e) {
       setProblem((e as Error).message);
       return;
@@ -143,7 +155,7 @@ export function AdminDraw() {
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
       if (event.key !== DRAW_STORAGE_KEY) return;
-      const fresh = loadDrawState();
+      const fresh = withCatalogue(loadDrawState());
       stateRef.current = fresh;
       setState(fresh);
     };

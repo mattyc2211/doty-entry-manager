@@ -375,6 +375,8 @@ check('the catalogue numbers 1 to 122 once each, and lines an entry list up with
   assert.deepEqual(report.leftOut.map((x) => x.reason).sort(), ['entered twice', 'test entry', 'test entry']);
   assert.deepEqual(report.added.map((x) => x.pedigreeName), ['CHESTERHOPE THE CHERRY ON TOP']);
   assert.deepEqual(report.unnumbered.map((x) => x.pedigreeName), ['Not On The Sheet']);
+  // Lining up a list that is already lined up changes nothing.
+  assert.deepEqual(cat.applyCatalogue(lined).dogs, lined);
 });
 
 check('a walkover sends the other dog through with no paddles, and can be undone or corrected', () => {
