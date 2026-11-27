@@ -16,7 +16,7 @@ export interface DrawCategory {
   /** The show event title in the database. */
   title: string;
   short: string;
-  /** Committee count from 9 Nov 2026. The check-in target. */
+  /** Count from the printed catalogue, 12 Nov 2026. The check-in target. */
   expected: number;
 }
 

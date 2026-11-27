@@ -105,7 +105,7 @@ function checklistSheet(state: DrawState, category: DrawCategory): Sheet {
 
   const rows: Cell[][] = [
     [`${category.title} check-in`],
-    ['Expected (committee, 9 Nov 2026)', category.expected],
+    ['Expected (printed catalogue, 12 Nov 2026)', category.expected],
     ['Dogs listed', dogs.length],
     ['Checked in', dogs.length > 0 ? present : ''],
     [],
@@ -264,7 +264,7 @@ function instructionsSheet(state: DrawState, options: ExportOptions): Sheet {
     'Run one category at a time through to its final 4, then start the next category.',
     'Every category stops at its final 4. There are no semi-finals and no final.',
     '',
-    'EXPECTED DOGS (committee, 9 Nov 2026)',
+    'EXPECTED DOGS (printed catalogue, 12 Nov 2026)',
     ...CATEGORIES.map(
       (c) =>
         `${c.title}: ${c.expected} dogs, bracket of ${bracketSize(c.expected)}, ${byeCount(c.expected)} ${byeCount(c.expected) === 1 ? 'bye' : 'byes'}, ${judgedMatchCount(c.expected)} matches. Rounds: ${judgedRoundLabels(bracketSize(c.expected)).join(', ')}.`,

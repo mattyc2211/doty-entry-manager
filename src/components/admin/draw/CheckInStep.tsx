@@ -118,8 +118,8 @@ export function CheckInStep({
 
       {entered.length !== category.expected && !entriesLoading && (
         <Notice tone="warn">
-          The entry list has {plural(entered.length, 'dog', 'dogs')} in {category.title}. The committee count
-          on 9 Nov 2026 was {category.expected}. That is a difference of{' '}
+          The entry list has {plural(entered.length, 'dog', 'dogs')} in {category.title}. The printed catalogue
+          count (12 Nov 2026) was {category.expected}. That is a difference of{' '}
           {Math.abs(entered.length - category.expected)}. Check with the committee before confirming.
         </Notice>
       )}

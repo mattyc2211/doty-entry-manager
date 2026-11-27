@@ -32,23 +32,26 @@ straight to the next round.
 | Neuter of the Year | 11 | 16 | 5 | 7 | Round of 16 (3 matches, 5 byes), Quarter-final |
 | Show Dog of the Year | 63 | 64 | 1 | 59 | Round of 64 (31 matches, 1 bye), Round of 32, Round of 16, Quarter-final |
 
-The expected counts are the committee's from 9 November 2026: 122 dogs across
+The expected counts are from the printed catalogue of 12 November 2026: 122 dogs across
 the three categories, with a dog in two categories counted in both. The tool
 works the bracket out from the number actually checked in, so 47 puppies gives a
 bracket of 64 with 17 byes. The four quarter-final winners are the final 4, and judging stops there.
 
-## The check-in list and the committee's sheet
+## The check-in list and the catalogue
 
-The check-in lists are lined up with the committee's DOTY 26 sheet (renumbered
-9 November 2026), held in `src/data/catalogue2026.ts`:
+The check-in lists are lined up with the printed catalogue of 12 November 2026,
+held in `src/data/catalogue2026.ts`:
 
-- Every dog shows its **catalogue number** (Puppy 1 to 48, Show Dog 49 to 111,
-  Neuter 112 to 122), on check-in, on the judging card and in the bracket.
+- Every dog shows its **catalogue number** (Puppy 1 to 48, Show Dog 65 to 127,
+  Neuter 130 to 140), on check-in, on the judging card and in the bracket.
+  Catalogue numbers 49 to 64 and 128 to 129 are not used. PANDORRAS HELL OF A
+  WINTER is printed as 18 in the catalogue, a misprint: it is number 45, and
+  the first 18 is the correct 18.
   Check-in is in number order and the search box finds a number.
 - Test entries and one entry that was made twice are left out, so the counts
   are 48, 11 and 63.
-- The puppy the committee entered by hand (number 47) is added.
-- A dog that is in the entry system but not on the sheet is never dropped. It
+- The puppy the committee entered by hand (number 33) is added.
+- A dog that is in the entry system but not in the catalogue is never dropped. It
   stays in the list with no number and a red notice names it.
 - A line at the foot of the page lists what was left out and what was added.
 
